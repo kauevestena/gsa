@@ -30,7 +30,7 @@ public static class OldCenterTrafficNetwork
 
     // Two directions on the paved avenue perimeter. The 2.4 m offset keeps each
     // direction on its right side of the yellow line, including across junctions.
-    public static RoadNetworkGraph Create()
+    public static RoadNetworkGraph Create(bool westernNeighborhoods = false)
     {
         var tutorial = RoadNetworkGraph.CreateTutorialBlockGraph();
         var segments = tutorial.PedestrianSegments.ToList();
@@ -48,9 +48,19 @@ public static class OldCenterTrafficNetwork
         ];
         AddDirection("avenue_eastbound", centers);
         AddDirection("avenue_westbound", centers.Reverse().ToArray());
+        if (westernNeighborhoods)
+        {
+            AddWesternCircuit("market", 499240, 7400116);
+            AddWesternCircuit("freight", 498280, 7401316);
+        }
         return new RoadNetworkGraph(nodes, segments, tutorial.ExclusionZones);
 
-        void AddDirection(string id, Vector3d[] route)
+        void AddWesternCircuit(string id, double e, double n)
+        {
+            AddDirection(id, [new(e,n,100), new(e+240,n,100), new(e+240,n+240,100), new(e,n+240,100)], false);
+        }
+
+        void AddDirection(string id, Vector3d[] route, bool signalized = true)
         {
             var lane = new RoadLaneNode[route.Length];
             for (var i = 0; i < route.Length; i++)
@@ -60,7 +70,7 @@ public static class OldCenterTrafficNetwork
                 var incoming = RightOf((route[i] - previous).Normalized());
                 var outgoing = RightOf((next - route[i]).Normalized());
                 var offset = incoming == outgoing ? incoming : incoming + outgoing;
-                lane[i] = new RoadLaneNode(id + "_node_" + i, route[i] + offset * 2.4, true);
+                lane[i] = new RoadLaneNode(id + "_node_" + i, route[i] + offset * 2.4, signalized);
                 nodes.Add(lane[i]);
             }
 
@@ -71,7 +81,7 @@ public static class OldCenterTrafficNetwork
                 var to = lane[next];
                 var group = from.PositionEnu.X == to.PositionEnu.X ? SignalGroup.NorthSouthRoad : SignalGroup.EastWestRoad;
                 segments.Add(new RoadLaneSegment(id + "_" + i, from.Id, to.Id,
-                    from.PositionEnu, to.PositionEnu, true, false, group, 10.5, [id + "_" + next]));
+                    from.PositionEnu, to.PositionEnu, true, false, signalized ? group : SignalGroup.AlwaysGreen, 10.5, [id + "_" + next]));
             }
         }
 

@@ -2491,3 +2491,15 @@ msgstr "Nuvem de terraplenagem: {0}/{1} células úteis ({2:P0}), {3:F1} pts/m²
 
 msgid "city.pavement_proc.office_help"
 msgstr "Perfil Municipal de Pavimento: percorra o corredor contratado na Van L6 com LiDAR [L] ligado a 3 m/s, descarregue no ponto da pista e entregue aqui."
+
+msgid "district.west.market"
+msgstr "Vila do Mercado"
+
+msgid "district.west.freight"
+msgstr "Pátio Ferroviário"
+
+msgid "west.market_hall"
+msgstr "Mercado Municipal"
+
+msgid "west.depot"
+msgstr "Estação de Cargas"

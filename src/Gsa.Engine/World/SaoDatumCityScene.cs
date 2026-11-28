@@ -28,7 +28,7 @@ using Dictionary = Godot.Collections.Dictionary;
 
 namespace Gsa.Engine.World;
 
-/// <summary>Full 4 km² São Datum open-world GTA III city supporting Career progression and Free Roam Sandbox.</summary>
+/// <summary>Expanded 8 km² São Datum open-world GTA III city supporting Career progression and Free Roam Sandbox.</summary>
 public partial class SaoDatumCityScene : Node3D
 {
     public const string SandboxModeKey = "gsa_launch_mode"; // "career" or "sandbox"
@@ -43,7 +43,9 @@ public partial class SaoDatumCityScene : Node3D
     private WorldSceneManifest _tutorialManifest = null!;
     private WorldSceneManifest _fullManifest = null!;
     private FullCityGeodeticNetwork _geodeticNetwork = null!;
-    private OldCenterSectorStreamer _streamer = null!;
+    private readonly HashSet<WorldSectorCellId> _wantedSectors = [];
+    private readonly LinkedList<WorldSectorCellId> _detachedSectors = [];
+    private const int DetachedSectorLimit = 24;
     private SkyCacheAdapter? _skyCache;
 
     private Node3D _worldRoot = null!;
@@ -139,7 +141,7 @@ public partial class SaoDatumCityScene : Node3D
     private double _lastSpeedMps;
     private int _renderFrames;
     private string _feedbackText = "";
-    private string _lastRegionId = "";
+    private string _lastDistrict = "";
     private string? _pendingDistrictPopup;
     private string? _pendingVehiclePopup;
     private bool _captureRequested;
@@ -165,7 +167,6 @@ public partial class SaoDatumCityScene : Node3D
 
             (_fullManifest, _geodeticNetwork, _) = FullCityGeodeticNetwork.AssembleFullCity(_tutorialManifest);
             _manifestObjectsById = _fullManifest.Objects.ToDictionary(o => o.Id, StringComparer.Ordinal);
-            _streamer = new OldCenterSectorStreamer(_fullManifest, activeRadiusMetres: 380.0, safetyBandRadiusMetres: 140.0);
 
             _citySaveSmoke = OS.GetCmdlineUserArgs().Contains("--city-save-smoke");
             if (_citySaveSmoke) _isSandbox = false;
@@ -266,7 +267,7 @@ public partial class SaoDatumCityScene : Node3D
         var visualBase = _cityBaseVisuals = new Node3D { Name = "CityBaseVisuals" };
         AddChild(visualBase);
 
-        // Full 4 km² terrain & regional decks (world-scale UVs, zero triplanar shader cost)
+        // Expanded 8 km² terrain & regional decks (world-scale UVs, zero triplanar shader cost)
         var cityGround = new MeshInstance3D
         {
             Name = "CityAsphaltBase",
@@ -277,6 +278,7 @@ public partial class SaoDatumCityScene : Node3D
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         visualBase.AddChild(cityGround);
+        BuildWesternNeighborhoods(visualBase);
         BuildPortLidarDeck(visualBase);
         BuildPortTunnel(visualBase);
         BuildPortViaduct(visualBase);
@@ -506,6 +508,7 @@ public partial class SaoDatumCityScene : Node3D
             .Concat(_cityVisuals.ExtraObstacles)
             .Concat(_landmarks.LandmarkObstacles)
             .Concat(_garageObstacles)
+            .Concat(_westernBuildings)
             .ToArray();
         _liveCandidates = _fullManifest.Objects.Select(CameraVisibilityCandidate.FromWorldObject).ToArray();
     }
@@ -546,7 +549,7 @@ public partial class SaoDatumCityScene : Node3D
         _mobility.AttachAvatar(_benchRoot, spawn, LocomotionMode.Handcart);
         _locomotion = new LocomotionSimulator(spawn, Math.PI, LocomotionMode.Handcart, CitySaveBounds);
 
-        _traffic = new TrafficBenchAdapter(_coordinates, new TrafficBenchSimulator(OldCenterTrafficNetwork.Create()));
+        _traffic = new TrafficBenchAdapter(_coordinates, new TrafficBenchSimulator(OldCenterTrafficNetwork.Create(westernNeighborhoods: !_quickParkRun)));
         _traffic.AttachBenchMeshes(_benchRoot, warnForErraticDrivers: true);
         _cityVisuals.AddOldCenterTrafficSignals(_benchRoot, _coordinates, _traffic.Simulator.Graph);
         var venue = new Label3D { Name = "OldCenterMusicBar", Text = Text("city.traffic.music_bar"),
@@ -685,8 +688,8 @@ public partial class SaoDatumCityScene : Node3D
     private void UpdateSectorStreaming(Vector3d playerEnu)
     {
         _lastStreamingSector = GetStreamingSectorCell(playerEnu);
-        var eval = _streamer.UpdateStreamingWindow(playerEnu);
-        var wanted = eval.LoadedSectors.ToHashSet();
+        WesternNeighborhoods.CollectSectors(playerEnu, _wantedSectors);
+        var wanted = _wantedSectors;
         var changed = false;
 
         // Unload far sectors cleanly (keep built geometry & colliders cached to avoid GC/allocation spikes on re-entry)
@@ -698,6 +701,7 @@ public partial class SaoDatumCityScene : Node3D
             {
                 _streamedBlocksRoot.RemoveChild(node);
                 _sectorNodes.Remove(existing);
+                _detachedSectors.AddLast(existing);
             }
             _sectorObstacles.Remove(existing);
             _builtSectors.Remove(existing);
@@ -717,10 +721,19 @@ public partial class SaoDatumCityScene : Node3D
                 cached = (sectorNode, obstacles);
                 _sectorCache[sector] = cached;
             }
+            else _detachedSectors.Remove(sector);
             _sectorNodes[sector] = cached.Node;
             _sectorObstacles[sector] = cached.Obstacles;
             _streamedBlocksRoot.AddChild(cached.Node);
             changed = true;
+        }
+
+        while (_detachedSectors.Count > DetachedSectorLimit)
+        {
+            var oldest = _detachedSectors.First!.Value;
+            _detachedSectors.RemoveFirst();
+            _sectorCache[oldest].Node.Free();
+            _sectorCache.Remove(oldest);
         }
 
         if (changed || _cityBlockObstacles.Count == 0)
@@ -742,13 +755,13 @@ public partial class SaoDatumCityScene : Node3D
         var node = new Node3D { Name = sector.WireId, Position = sectorOriginG };
 
         // Leave the tutorial Commerce Street block, Central Park, City Hall/Viaduct, Waterfront Pier bridge lane, Port Harbor quay, Serra mountain, and Ocean free of generic blocks
-        if ((sector.SectorX <= 2 && sector.SectorY == 0) ||
+        if (sector.SectorX >= 0 && ((sector.SectorX <= 2 && sector.SectorY == 0) ||
             (sector.SectorX is >= 2 and <= 4 && sector.SectorY is >= 2 and <= 4) ||
             (sector.SectorX is >= 4 and <= 7 && sector.SectorY is >= 4 and <= 5) ||
             (sector.SectorX >= 17 && sector.SectorY is 4 or 5) ||
             (sector.SectorY >= 17 && sector.SectorX < 10) ||
             (sector.SectorX >= 10 && sector.SectorY >= 10) ||
-            sector.SectorX >= 18)
+            sector.SectorX >= 18))
         {
             return node;
         }
@@ -758,8 +771,7 @@ public partial class SaoDatumCityScene : Node3D
         var isWaterfront = sector.SectorX >= 10 && sector.SectorY < 10;
 
         var sectorBatch = new GsaStaticMeshBatcher();
-        var antennaMat = GsaMeshBuilder.SolidMat(new Color(0.46f, 0.48f, 0.52f));
-        var tankMat = GsaMeshBuilder.SolidMat(new Color(0.18f, 0.44f, 0.72f));
+        var trim = GsaMeshBuilder.SolidMat(Colors.White);
         StaticBody3D? sectorCollider = null;
 
         // Place 2x2 sub-block buildings with 24 m avenue corridors clear along sector edges!
@@ -781,6 +793,9 @@ public partial class SaoDatumCityScene : Node3D
                 BusSurveyCorridor.OverlapsBuildings(e, n, w, d) || PortTunnelSurvey.OverlapsBuilding(e, n, w, d) ||
                 PortViaductSurvey.OverlapsBuilding(e, n, w, d) || WaterfrontRainSurvey.OverlapsBuilding(e, n, w, d) ||
                 PortWorksSurvey.OverlapsBuilding(e, n, w, d) || FinalCityPavementSurvey.OverlapsBuildings(e, n, w, d))
+                continue;
+            if (sector.SectorX < 0 && (WesternNeighborhoods.Streets.Any(r => r.Intersects(e, n, w + 5, d + 5)) ||
+                sector == GetStreamingSectorCell(WesternNeighborhoods.Market) || sector == GetStreamingSectorCell(WesternNeighborhoods.Depot)))
                 continue;
             var groundZ = GetTerrainElevationEnu(e, n);
             var centerEnu = new Vector3d(e, n, groundZ + h * 0.5);
@@ -813,18 +828,18 @@ public partial class SaoDatumCityScene : Node3D
             {
                 var ph = 5f + (float)rng.NextDouble() * 7f;
                 sectorBatch.AddBox(bMat, localPos + new Vector3(0f, h * 0.5f + ph * 0.5f, 0f), new Vector3(w * 0.64f, ph, d * 0.64f), uvScale: 0.095f);
-                sectorBatch.AddBox(antennaMat, localPos + new Vector3(0f, h * 0.5f + ph + 2.75f, 0f), new Vector3(0.35f, 5.5f, 0.35f));
+                sectorBatch.AddBox(trim, localPos + new Vector3(0f, h * 0.5f + ph + 2.75f, 0f), new Vector3(0.35f, 5.5f, 0.35f), vertexColor: new Color(.46f,.48f,.52f));
             }
             else if (!isPort)
             {
-                sectorBatch.AddBox(tankMat, localPos + new Vector3(-w * 0.25f, h * 0.5f + 0.9f, 0f), new Vector3(2.4f, 1.8f, 2.4f));
+                sectorBatch.AddBox(trim, localPos + new Vector3(-w * 0.25f, h * 0.5f + 0.9f, 0f), new Vector3(2.4f, 1.8f, 2.4f), vertexColor: new Color(.18f,.44f,.72f));
             }
         }
 
         // Add sector street tree directly into the sector batch
         var treeLocal = _coordinates.ToGodot(new Vector3d(minE + 10.0, minN + 12.0, GetTerrainElevationEnu(minE + 10.0, minN + 12.0))) - sectorOriginG;
-        sectorBatch.AddCylinder(GsaMeshBuilder.SolidMat(new Color(0.34f, 0.22f, 0.13f)), treeLocal + new Vector3(0f, 1.35f, 0f), 0.16f, 0.22f, 2.7f, radialSegments: 6);
-        sectorBatch.AddBox(GsaMeshBuilder.SolidMat(new Color(0.18f, 0.44f, 0.18f)), treeLocal + new Vector3(0f, 3.25f, 0f), new Vector3(2.8f, 2.2f, 2.8f));
+        sectorBatch.AddCylinder(trim, treeLocal + new Vector3(0f, 1.35f, 0f), 0.16f, 0.22f, 2.7f, radialSegments: 6, vertexColor: new Color(.34f,.22f,.13f));
+        sectorBatch.AddBox(trim, treeLocal + new Vector3(0f, 3.25f, 0f), new Vector3(2.8f, 2.2f, 2.8f), vertexColor: new Color(.18f,.44f,.18f));
 
         if (sectorCollider is not null)
             node.AddChild(sectorCollider);
@@ -896,6 +911,8 @@ public partial class SaoDatumCityScene : Node3D
 
     private string GetDistrictBannerKey(Vector3d enu) => GetRegionIdForEnu(enu) switch
     {
+        "port" when enu.X < WesternNeighborhoods.Seam => "district.west.freight",
+        "old_center" when enu.X < WesternNeighborhoods.Seam => "district.west.market",
         "port" => "district.port",
         "waterfront" => "district.waterfront",
         "serra" => "district.serra",
@@ -946,11 +963,11 @@ public partial class SaoDatumCityScene : Node3D
         var input = _mobility.SampleLiveInput(_carSim?.SpeedMetresPerSecond ?? _locomotion.ForwardSpeedMetresPerSecond);
         input = ApplyCityEverydayInput(input, activeMode);
         input = ApplyStreetDogAndMarathonSlowdown(input, activeMode, activePos);
-        var regionId = GetRegionIdForEnu(activePos);
-        if (regionId != _lastRegionId)
+        var district = GetDistrictBannerKey(activePos);
+        if (district != _lastDistrict)
         {
-            _lastRegionId = regionId;
-            _pendingDistrictPopup = Text(GetDistrictBannerKey(activePos));
+            _lastDistrict = district;
+            _pendingDistrictPopup = Text(district);
         }
 
         _handbrakeActive = false;
@@ -1050,7 +1067,7 @@ public partial class SaoDatumCityScene : Node3D
 
             var terrainZ = GetTerrainElevationEnu(resolvedPos.X, resolvedPos.Y);
             var finalCarPos = new Vector3d(
-                Math.Clamp(resolvedPos.X, 500005, 501995),
+                Math.Clamp(resolvedPos.X, WesternNeighborhoods.West + 5, 501995),
                 Math.Clamp(resolvedPos.Y, SouthAccessRoadMinimumNorth, 7401995),
                 terrainZ);
             _carSim.ApplyExternalPositionAdjustment(finalCarPos);

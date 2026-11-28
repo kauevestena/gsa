@@ -11,7 +11,10 @@ public sealed record AnimatedTrafficSignal(
     SignalGroup Group,
     StandardMaterial3D RedMat,
     StandardMaterial3D AmberMat,
-    StandardMaterial3D GreenMat);
+    StandardMaterial3D GreenMat)
+{
+    public SignalAspect? DisplayedAspect { get; set; }
+}
 
 /// <summary>Builds GTA III urban streetscapes, storefront architecture, traffic signals, skyline blocks, and beacon rings.</summary>
 public sealed class GsaCityVisualBuilder
@@ -390,6 +393,8 @@ public sealed class GsaCityVisualBuilder
         foreach (var sig in Signals)
         {
             var aspect = traffic.GetSignalAspect(sig.Group);
+            if (sig.DisplayedAspect == aspect) continue;
+            sig.DisplayedAspect = aspect;
             sig.RedMat.EmissionEnergyMultiplier = aspect == SignalAspect.Red ? 2.4f : 0.08f;
             sig.AmberMat.EmissionEnergyMultiplier = aspect == SignalAspect.Amber ? 2.4f : 0.08f;
             sig.GreenMat.EmissionEnergyMultiplier = aspect == SignalAspect.Green ? 2.2f : 0.08f;
@@ -408,6 +413,7 @@ public sealed class GsaCityVisualBuilder
     {
         foreach (var lane in roads.VehicleSegments)
         {
+            if (lane.SignalGroup == SignalGroup.AlwaysGreen) continue;
             var approach = lane.EndEnu - lane.TangentXy * 8;
             var right = new Vector3d(lane.TangentXy.Y, -lane.TangentXy.X, 0);
             AddSignal(parent, coords, "Signal_" + lane.Id, approach + right * 4.7,
