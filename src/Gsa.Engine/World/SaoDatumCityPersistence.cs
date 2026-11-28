@@ -15,7 +15,7 @@ namespace Gsa.Engine.World;
 public partial class SaoDatumCityScene
 {
     private Gsa.Core.World.WorldBounds CitySaveBounds => new(
-        new Vector3d(_fullManifest.Bounds.Min.X, Math.Min(_fullManifest.Bounds.Min.Y, SouthAccessRoadMinimumNorth), _fullManifest.Bounds.Min.Z),
+        new Vector3d(Gsa.Core.World.WesternNeighborhoods.West, Math.Min(_fullManifest.Bounds.Min.Y, SouthAccessRoadMinimumNorth), _fullManifest.Bounds.Min.Z),
         _fullManifest.Bounds.Max);
     private SaveLoadResult? _citySaveStatus;
     private bool _citySaveBlocked;

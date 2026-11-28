@@ -192,6 +192,9 @@ public sealed partial class GsaRadarControl : Control
         DrawClippedRect(500112, 7400020.0, 10.0, 76.0, roadCol);
         if (_rangeMetres > 105f)
         {
+            foreach (var road in WesternNeighborhoods.Streets)
+                if (road.Intersects(_playerPosEnu.X, _playerPosEnu.Y, 2 * _rangeMetres, 2 * _rangeMetres))
+                    DrawClippedRect(road.East, road.North, road.WidthEast, road.WidthNorth, roadCol);
             var minN = Math.Max(7400000.0, Math.Floor((_playerPosEnu.Y - _rangeMetres - 20.0) / 120.0) * 120.0);
             var maxN = Math.Min(7401800.0, Math.Ceiling((_playerPosEnu.Y + _rangeMetres + 20.0) / 120.0) * 120.0);
             for (var n = minN; n <= maxN; n += 120.0)

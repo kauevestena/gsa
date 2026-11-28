@@ -1097,8 +1097,8 @@ public sealed partial class CityFullMapControl : Control
     public override void _Draw()
     {
         var pad = 16f;
-        var span = MathF.Max(80f, MathF.Min(Size.X - pad * 2f, Size.Y - pad * 2f));
-        var origin = new Vector2((Size.X - span) * 0.5f, pad);
+        var span = MathF.Max(80f, MathF.Min((Size.X - pad * 2f) / 2f, (Size.Y - pad * 2f) / 1.012f));
+        var origin = new Vector2(Size.X * .5f, (Size.Y - span * 1.012f) * .5f);
         DrawRect(new Rect2(origin, Vector2.One * span), new Color(0.06f, 0.09f, 0.12f));
 
         var half = span * 0.5f;
@@ -1110,10 +1110,24 @@ public sealed partial class CityFullMapControl : Control
 
         Vector2 MapPt(Vector3d enu)
         {
-            var nx = Math.Clamp((float)((enu.X - 500000.0) / 2000.0), 0f, 1f);
-            var ny = Math.Clamp((float)(1.0 - (enu.Y - 7400000.0) / 2000.0), 0f, 1f);
+            var nx = Math.Clamp((float)((enu.X - 500000.0) / 2000.0), -1f, 1f);
+            var ny = Math.Clamp((float)(1.0 - (enu.Y - 7400000.0) / 2000.0), 0f, 1.012f);
             return origin + new Vector2(nx * span, ny * span);
         }
+
+        var westOrigin = origin - new Vector2(span, 0);
+        DrawRect(new Rect2(westOrigin, new Vector2(span, half)), new Color("354344"));
+        DrawRect(new Rect2(westOrigin + new Vector2(0, half), new Vector2(span, half + .012f * span)), new Color("493b32"));
+        foreach (var road in WesternNeighborhoods.Streets)
+        {
+            var de = road.WidthEast > road.WidthNorth ? road.WidthEast / 2 : 0;
+            var dn = road.WidthNorth > road.WidthEast ? road.WidthNorth / 2 : 0;
+            DrawLine(MapPt(new(road.East-de, road.North-dn, 100)), MapPt(new(road.East+de, road.North+dn, 100)), new Color("687477"), 1);
+        }
+        DrawString(ThemeDB.FallbackFont, westOrigin + new Vector2(6,17), TranslationServer.Translate("district.west.freight"), fontSize: 12);
+        DrawString(ThemeDB.FallbackFont, westOrigin + new Vector2(6,half+17), TranslationServer.Translate("district.west.market"), fontSize: 12);
+        DrawCircle(MapPt(WesternNeighborhoods.Market), 3, Colors.Gold);
+        DrawCircle(MapPt(WesternNeighborhoods.Depot), 3, Colors.Gold);
 
         // Harbor Basin (Port North), Waterfront Bay (East), Central Park & Arterial Avenue Grid
         DrawRect(new Rect2(MapPt(new Vector3d(500000, 7402000, 100)), new Vector2(half, span * 0.09f)), new Color(0.06f, 0.22f, 0.42f));
@@ -1160,7 +1174,7 @@ public sealed partial class CityFullMapControl : Control
         // Estimated-only trace. Axis bars are marginal +/-1 sigma, not a confidence ellipse or measured drift.
         Vector2 NavigationPt(Vector3d enu) => origin + new Vector2((float)((enu.X - 500000) / 2000 * span),
             (float)((1 - (enu.Y - 7400000) / 2000) * span));
-        var mapRect = new Rect2(origin, Vector2.One * span);
+        var mapRect = new Rect2(westOrigin, new Vector2(2 * span, 1.012f * span));
         var navColour = new Color(.25f, .88f, 1);
         for (var i = 1; i < _navigationTrail.Count; i++)
         {
@@ -1175,10 +1189,10 @@ public sealed partial class CityFullMapControl : Control
             {
                 var sx = (float)(estimated.PositionSigmaEnu.X / 2000 * span);
                 var sy = (float)(estimated.PositionSigmaEnu.Y / 2000 * span);
-                DrawLine(new Vector2(Math.Max(origin.X, point.X - sx), point.Y),
+                DrawLine(new Vector2(Math.Max(westOrigin.X, point.X - sx), point.Y),
                     new Vector2(Math.Min(origin.X + span, point.X + sx), point.Y), navColour, 1);
                 DrawLine(new Vector2(point.X, Math.Max(origin.Y, point.Y - sy)),
-                    new Vector2(point.X, Math.Min(origin.Y + span, point.Y + sy)), navColour, 1);
+                    new Vector2(point.X, Math.Min(mapRect.End.Y, point.Y + sy)), navColour, 1);
                 DrawPolyline([point + new Vector2(0, -5), point + new Vector2(5, 0), point + new Vector2(0, 5),
                     point + new Vector2(-5, 0), point + new Vector2(0, -5)], navColour, 1.5f);
             }

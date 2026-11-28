@@ -216,6 +216,8 @@ def main() -> int:
         m3_summary = json.loads(m3_output)
         if m3_summary.get("valid") is not True or m3_summary.get("procedural_seeds_passed") != 500:
             raise RuntimeError("M3 gate CLI smoke check did not verify MVP campaign and 500 procedural seeds")
+        run("western-drive", [godot, "--headless", "--fixed-fps", "60", "--path", "game",
+                              "--script", "res://tests/WesternDrive.gd"], marker="GSA_WEST_DRIVE_OK")
         ride_park_sprint("park-sprint", [godot, "--path", "game"], env)
         smoke = run("editor-smoke", [godot, "--headless", "--path", "game", "--", "--smoke-test"],
                     marker="GSA_BOOTSTRAP_SMOKE_OK")

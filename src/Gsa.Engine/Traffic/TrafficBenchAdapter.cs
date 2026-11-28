@@ -157,10 +157,10 @@ public sealed class TrafficBenchAdapter
         _walkTime += dtSeconds;
         _lightsActive = city is { } c && (c.IsNight || c.CruiseSpeedMultiplier < 0.99);
         _simulator.Advance(dtSeconds, cameraPosition ?? (city.HasValue ? playerEnu : null), cameraForward, city);
-        SyncVisuals();
+        SyncVisuals(city.HasValue ? cameraPosition ?? playerEnu : null, cameraForward);
     }
 
-    public void SyncVisuals()
+    public void SyncVisuals(Vector3d? camera = null, Vector3d? forward = null)
     {
         if (_vehiclePools[0] is null || _pedestrianBodyNode is null || _pedestrianLegLNode is null ||
             _pedestrianLegRNode is null || _pedestrianArmLNode is null || _pedestrianArmRNode is null)
@@ -182,6 +182,13 @@ public sealed class TrafficBenchAdapter
 
         foreach (var agent in _visualBuffer)
         {
+            if (camera is { } eye)
+            {
+                var dx = agent.PositionEnu.X - eye.X;
+                var dy = agent.PositionEnu.Y - eye.Y;
+                if (dx * dx + dy * dy > 610 * 610 ||
+                    forward is { } view && Vector3d.Dot(agent.PositionEnu - eye, view) < -8) continue;
+            }
             var godotPos = _coordinates.ToGodot(agent.PositionEnu);
             var (sinH, cosH) = MathF.SinCos((float)agent.HeadingRadians);
             var basis = new Basis(new Vector3(cosH, 0f, -sinH), Vector3.Up, new Vector3(sinH, 0f, cosH));

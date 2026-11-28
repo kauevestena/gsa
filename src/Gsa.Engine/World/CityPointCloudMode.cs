@@ -62,7 +62,7 @@ public partial class SaoDatumCityScene
         }
 
         // This point view samples streamed scene proxies. It never reads scanner or custody data.
-        var bounds = _fullManifest.Bounds;
+        var bounds = CitySaveBounds;
         var west = Math.Max(bounds.Min.X, CloudViewSpacing * Math.Floor((position.X - CloudViewRadius) / CloudViewSpacing));
         var south = Math.Max(bounds.Min.Y, CloudViewSpacing * Math.Floor((position.Y - CloudViewRadius) / CloudViewSpacing));
         var east = Math.Min(bounds.Max.X, position.X + CloudViewRadius);

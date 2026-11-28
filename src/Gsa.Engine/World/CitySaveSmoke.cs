@@ -143,6 +143,29 @@ public partial class SaoDatumCityScene
         Require(!_autoCamera.ManualMode, "automatic capture restore failed");
         TryLoadCareer();
         Require(JsonSerializer.Serialize(BuildCitySaveState().City) == expected, "manual capture smoke altered fixture session");
+        var originalManager = _saveManager;
+        try
+        {
+            _saveManager = new SaveGameManager(Path.Combine(_citySmokeDirectory!, "west"));
+            var west = new Vector3d(499240, 7400356, 100);
+            _locomotion.RepositionSafeAfterRecovery(west, LocomotionMode.Van);
+            SaveCareer();
+            _locomotion.RepositionSafeAfterRecovery(new(500228, 7400001, 100), LocomotionMode.Van);
+            TryLoadCareer();
+            Require(CurrentPositionEnu() == west, "western save position lost");
+            foreach (var e in new[] { 499240, 498280, 498040, 499960, 500360, 501800, 499240 })
+            {
+                UpdateSectorStreaming(new(e, 7401316, 100));
+                Require(_builtSectors.Count <= 81 && _sectorCache.Count <= _builtSectors.Count + DetachedSectorLimit,
+                    "traversal exceeded the sector cache budget");
+            }
+        }
+        finally
+        {
+            _saveManager = originalManager;
+            TryLoadCareer();
+        }
+        GD.Print("GSA_WESTERN_BLOCKS_OK save=restored detached_limit=24");
         _citySaveSmokeCompleted = true;
         _tabletPanel.Show();
         _tabletTabs.CurrentTab = 5;
