@@ -74,6 +74,37 @@ public sealed class MarketSurveyJobTests
         Assert.Equal(0, job.Completed);
     }
 
+    [Fact]
+    public void AwningGuidesToThirdStationWhenNeitherDefaultHasEnoughParallax()
+    {
+        var job = new MarketSurveyJob(false);
+        job.Start();
+        var facade = MarketSurveyJob.Facades[0];
+        var offMarker = MarketSurveyJob.Vendor + new Vector3d(4.414, 4.696, 0);
+        Assert.Equal(MarketShotResult.FirstAngle, Shoot(job, offMarker));
+        Assert.Equal(MarketShotResult.MoreParallax, Shoot(job, facade.FirstStation));
+        Assert.Equal(MarketShotResult.MoreParallax, Shoot(job, facade.SecondStation));
+        Assert.NotEqual(facade.FirstStation, job.Waypoint);
+        Assert.NotEqual(facade.SecondStation, job.Waypoint);
+        Assert.Equal(MarketShotResult.Surveyed, Shoot(job, job.Waypoint));
+    }
+
+    [Fact]
+    public void StartingAtTheSecondProduceStationGuidesBackToTheFirst()
+    {
+        var job = new MarketSurveyJob(false);
+        job.Start();
+        var awning = MarketSurveyJob.Facades[0];
+        Shoot(job, awning.FirstStation);
+        Shoot(job, awning.SecondStation);
+        var produce = MarketSurveyJob.Facades[1];
+        Assert.Equal(MarketShotResult.FirstAngle, Shoot(job, produce.SecondStation));
+        Assert.Equal(produce.FirstStation, job.Waypoint);
+        Assert.Equal(MarketShotResult.MoreParallax, Shoot(job, produce.SecondStation));
+        Assert.Equal(produce.FirstStation, job.Waypoint);
+        Assert.Equal(MarketShotResult.Surveyed, Shoot(job, job.Waypoint));
+    }
+
     private static MarketShotResult Shoot(MarketSurveyJob job, Vector3d station, bool blocked = false)
     {
         var target = job.ActiveFacade!.Value.Target;

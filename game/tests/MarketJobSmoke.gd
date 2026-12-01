@@ -90,6 +90,27 @@ func run() -> void:
 	await key(KEY_R)
 	if label_text("Progress") != "Façades surveyed: 0/3" or label_text("Clock") != "5:00":
 		return fail("restart must clear the attempt")
+
+	# Start between the two default awning bearings. Following either usual mark
+	# would leave too little parallax, so the HUD must send us to the west station.
+	var vendor := rider.position
+	await key(KEY_E)
+	if not await walk_to(vendor + Vector3(4.414, 0, -4.696)) or not await face(facade()):
+		return fail("walk to off-marker first angle")
+	await key(KEY_C)
+	if not label_text("Hint").begins_with("First shot saved"):
+		return fail("off-marker first shot: " + label_text("Hint"))
+	var recovery := waypoint()
+	if recovery.x >= vendor.x - 5:
+		return fail("off-marker shot must suggest the alternate west station")
+	await key(KEY_C)
+	if not label_text("Hint").begins_with("The shots look down nearly the same line") or waypoint() != recovery:
+		return fail("duplicate shot must preserve the good recovery station")
+	if not await walk_to(recovery) or not await face(facade()):
+		return fail("walk to actual off-marker recovery waypoint")
+	await key(KEY_C)
+	if label_text("Progress") != "Façades surveyed: 1/3":
+		return fail("off-marker recapture failed: " + label_text("Hint"))
 	await key(KEY_ESCAPE)
 	if tree.current_scene == null or not tree.current_scene.has_node("%PlayMarket"):
 		return fail("return to menu")
