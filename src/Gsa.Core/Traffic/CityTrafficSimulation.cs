@@ -28,7 +28,7 @@ public sealed partial class TrafficBenchSimulator
             {
                 var lane = _graph.Segments[agent.SegmentId];
                 agent.PositionEnu = lane.EvaluateEnu(agent.DistanceAlongSegment);
-                agent.HeadingRadians = lane.HeadingRadians;
+                agent.HeadingRadians = lane.EvaluateHeadingRadians(agent.DistanceAlongSegment);
                 agent.Speed = Math.Min(agent.Speed, lane.SpeedLimitMetresPerSecond * agent.NominalSpeedScale * conditions.CruiseSpeedMultiplier);
                 agent.ErraticAgeSeconds = null;
                 agent.IgnoreSignalThisApproach = null;
