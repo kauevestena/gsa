@@ -1,6 +1,7 @@
 using Godot;
 using Gsa.Core.Geometry;
 using Gsa.Core.Mobility;
+using Gsa.Core.Traffic;
 using Gsa.Core.World;
 using Gsa.Engine.Visuals;
 
@@ -23,6 +24,10 @@ public partial class SaoDatumCityScene
 
         var asphalt = GsaRetroTextures.CreateWorldMaterial("city_road_asphalt_uv", "asphalt", new Color(.78f,.80f,.85f));
         var paint = GsaMeshBuilder.SolidMat(new Color(.92f,.74f,.14f));
+        var crosswalkPaint = GsaMeshBuilder.SolidMat(new Color(.89f, .88f, .82f));
+        var crosswalks = WesternTrafficNetwork.Crosswalks;
+        var entrancePaths = WesternTrafficNetwork.EntrancePaths;
+        var entrancePaving = GsaMeshBuilder.SolidMat(new Color(.63f, .62f, .55f));
         // Split long streets at tile boundaries for frustum culling.
         for (var x = WesternNeighborhoods.West; x < WesternNeighborhoods.Seam; x += 500)
         for (var y = WesternNeighborhoods.South; y < WesternNeighborhoods.South + 2000; y += 500)
@@ -44,6 +49,26 @@ public partial class SaoDatumCityScene
                     batch.AddBox(material, _coordinates.ToGodot(new((west + east)/2, (south + north)/2, height)),
                         new((float)(east-west), .03f, (float)(north-south)), uvScale: .14f);
                 }
+            }
+            foreach (var crossing in crosswalks)
+            {
+                var mid = (crossing.StartEnu + crossing.EndEnu) * .5;
+                if (mid.X < x || mid.X >= x + 500 || mid.Y < y || mid.Y >= y + 500) continue;
+                var horizontal = crossing.StartEnu.Y == crossing.EndEnu.Y;
+                var across = horizontal ? Vector3d.UnitX : Vector3d.UnitY;
+                var size = horizontal ? new Vector3(1.15f, .02f, 3.3f) : new Vector3(3.3f, .02f, 1.15f);
+                for (var stripe = -2; stripe <= 2; stripe++)
+                {
+                    var center = new Vector3d(mid.X, mid.Y, 99.94) + across * (stripe * 2.5);
+                    batch.AddBox(crosswalkPaint, _coordinates.ToGodot(center), size);
+                }
+            }
+            foreach (var entrance in entrancePaths)
+            {
+                var mid = (entrance.StartEnu + entrance.EndEnu) * .5;
+                if (mid.X < x || mid.X >= x + 500 || mid.Y < y || mid.Y >= y + 500) continue;
+                batch.AddBox(entrancePaving, _coordinates.ToGodot(new(mid.X, mid.Y, 99.75)),
+                    new Vector3(2.8f, .04f, (float)entrance.LengthMetres));
             }
             if (batch.BuildSingleMeshInstance($"WestRoad_{x}_{y}", GeometryInstance3D.ShadowCastingSetting.Off) is { } tile)
                 parent.AddChild(tile);

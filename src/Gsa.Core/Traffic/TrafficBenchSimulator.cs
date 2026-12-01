@@ -68,6 +68,9 @@ public sealed partial class TrafficBenchSimulator
         public double StartledSeconds { get; set; }
         public Vector3d DodgeOffsetEnu { get; set; }
         public double CollisionPauseSeconds { get; set; }
+        public double ArrivalPauseSeconds { get; set; }
+        public string? PendingSegmentId { get; set; }
+        public string? ReservedJunction { get; set; }
     }
 
     private readonly RoadNetworkGraph _graph;
@@ -76,6 +79,7 @@ public sealed partial class TrafficBenchSimulator
     private readonly List<AgentState> _agents = [];
     private readonly List<AgentState> _deadlockRemovalScratch = [];
     private readonly List<string> _viableSegmentScratch = [];
+    private readonly Dictionary<string, List<AgentState>> _vehiclesByLane = new(StringComparer.Ordinal);
     private readonly bool _respawnAfterDeadlockRemoval;
     private long _nextSpawnSerial;
 
@@ -94,7 +98,11 @@ public sealed partial class TrafficBenchSimulator
         _rng = new GaussianRandom(seed);
         _respawnAfterDeadlockRemoval = respawnAfterDeadlockRemoval;
         _hazardRng = new GaussianRandom(seed ^ 0xBD384227UL);
+        IndexWesternSpawnSlots();
         SeedInitialAgents();
+        foreach (var agent in _agents)
+            if (agent.IsVehicle)
+                AddLaneOccupant(agent.SegmentId, agent);
     }
 
     public RoadNetworkGraph Graph => _graph;
@@ -201,6 +209,8 @@ public sealed partial class TrafficBenchSimulator
 
         Tick++;
         _blitzRemovalScratch.Clear();
+        if (city is { } area)
+            ActivateWesternTraffic(dtSeconds, area.PlayerPositionEnu, cameraPositionEnu, cameraForwardEnu);
         foreach (var agent in _agents)
         {
             if (city is { } conditions && agent.IsVehicle)
@@ -216,7 +226,7 @@ public sealed partial class TrafficBenchSimulator
 
         foreach (var agent in _blitzRemovalScratch)
         {
-            _agents.Remove(agent);
+            RemoveAgent(agent);
             BlitzRemovals++;
             _vacantVehicleSlots++;
         }
@@ -241,6 +251,12 @@ public sealed partial class TrafficBenchSimulator
             return;
         }
 
+        if (agent.ArrivalPauseSeconds > 0)
+        {
+            agent.ArrivalPauseSeconds -= dt;
+            return;
+        }
+
         if (agent.CollisionPauseSeconds > 0.0)
         {
             agent.CollisionPauseSeconds = Math.Max(0.0, agent.CollisionPauseSeconds - dt);
@@ -254,7 +270,9 @@ public sealed partial class TrafficBenchSimulator
 
         var segment = _graph.Segments[agent.SegmentId];
         var desiredSpeed = segment.SpeedLimitMetresPerSecond * agent.NominalSpeedScale;
+        var western = WesternTrafficNetwork.Contains(segment);
         var waitingAtSignal = false;
+        var maxTravel = double.PositiveInfinity;
 
         if (!agent.IsVehicle)
         {
@@ -295,7 +313,7 @@ public sealed partial class TrafficBenchSimulator
                 }
             }
 
-            if (HasPedestrianOnUpcomingCrosswalk(segment, remainingOnSegment))
+            if (!western && HasPedestrianOnUpcomingCrosswalk(segment, remainingOnSegment))
             {
                 desiredSpeed = Math.Min(desiredSpeed, remainingOnSegment <= 4.0 ? 0.0 : 2.5);
                 if (desiredSpeed == 0.0)
@@ -304,19 +322,35 @@ public sealed partial class TrafficBenchSimulator
 
             var minGapAhead = FindGapToLeadingVehicle(agent, segment);
             var desiredCenterGap = VehicleLengthMetres + MinVehicleBumperGapMetres;
+            if (western)
+                maxTravel = Math.Max(0, minGapAhead - desiredCenterGap);
             if (minGapAhead < desiredCenterGap * 1.6)
             {
                 var factor = Math.Clamp((minGapAhead - desiredCenterGap) / desiredCenterGap, 0.0, 1.0);
                 desiredSpeed = Math.Min(desiredSpeed, desiredSpeed * factor);
             }
         }
-        else
+        else if (!western)
         {
             var nextSeg = _graph.Segments[segment.NextSegmentIds[0]];
             if (nextSeg.IsCrosswalk && remainingOnSegment < 1.2 && GetSignalAspect(nextSeg.SignalGroup) != SignalAspect.Green)
             {
                 desiredSpeed = 0.0;
                 waitingAtSignal = true;
+            }
+        }
+
+        if (western && remainingOnSegment <= (agent.IsVehicle ? 22.0 : 2.0))
+        {
+            agent.PendingSegmentId ??= ChooseNextSegment(segment, agent);
+            var movement = _graph.Segments[agent.PendingSegmentId];
+            if (movement.JunctionId is not null)
+            {
+                var canProceed = CanUseJunction(agent, movement);
+                var entrySpeed = canProceed ? movement.SpeedLimitMetresPerSecond : 0.0;
+                var brakingSpeed = Math.Sqrt(entrySpeed * entrySpeed + 7 * remainingOnSegment);
+                desiredSpeed = Math.Min(desiredSpeed, brakingSpeed);
+                waitingAtSignal = !canProceed && remainingOnSegment < 1;
             }
         }
 
@@ -328,33 +362,62 @@ public sealed partial class TrafficBenchSimulator
         else
             agent.Speed = Math.Max(desiredSpeed, agent.Speed - maxDecel * dt);
 
+        agent.Speed = Math.Min(agent.Speed, maxTravel / dt);
         var nextDistance = agent.DistanceAlongSegment + agent.Speed * dt;
         while (nextDistance >= segment.LengthMetres)
         {
             var overflow = nextDistance - segment.LengthMetres;
-            var nextSegId = ChooseNextSegment(segment, agent);
-            if (!CanEnterSegmentSafely(agent, nextSegId))
+            var nextSegId = agent.PendingSegmentId ?? ChooseNextSegment(segment, agent);
+            var nextSegment = _graph.Segments[nextSegId];
+            if (!CanUseJunction(agent, nextSegment) || !CanEnterSegmentSafely(agent, nextSegId))
             {
                 nextDistance = segment.LengthMetres - 0.05;
                 agent.Speed = 0.0;
+                if (nextSegment.JunctionId is not null)
+                    agent.WaitingAtSignal = true;
                 break;
             }
+            if (agent.IsVehicle)
+            {
+                _vehiclesByLane[segment.Id].Remove(agent);
+                AddLaneOccupant(nextSegId, agent);
+            }
+            EnterJunction(agent, nextSegment);
             agent.SegmentId = nextSegId;
+            agent.PendingSegmentId = null;
             agent.IgnoreSignalThisApproach = null;
-            segment = _graph.Segments[nextSegId];
             nextDistance = overflow;
+            if (segment.ArrivalPauseSeconds > 0)
+            {
+                agent.ArrivalPauseSeconds = segment.ArrivalPauseSeconds;
+                agent.Speed = 0;
+                nextDistance = 0;
+            }
+            segment = nextSegment;
         }
 
         agent.DistanceAlongSegment = Math.Max(0.0, nextDistance);
         agent.PositionEnu = segment.EvaluateEnu(agent.DistanceAlongSegment);
-        agent.HeadingRadians = segment.HeadingRadians;
-        if (!agent.IsVehicle && agent.DodgeOffsetEnu != Vector3d.Zero)
+        agent.HeadingRadians = segment.EvaluateHeadingRadians(agent.DistanceAlongSegment);
+        if (agent.ReservedJunction is not null && segment.JunctionId is null &&
+            (!agent.IsVehicle || agent.DistanceAlongSegment >= 4))
+            ReleaseJunction(agent);
+        if (!agent.IsVehicle)
+        {
+            if (western && !segment.IsCrosswalk)
+            {
+                // Opposing walkers pass on the right. Taper into the common corner node.
+                var offset = Math.Min(.38, Math.Min(nextDistance, segment.LengthMetres - nextDistance) * .25);
+                agent.PositionEnu += new Vector3d(segment.TangentXy.Y, -segment.TangentXy.X, 0) * offset;
+            }
             agent.PositionEnu += agent.DodgeOffsetEnu;
+        }
         if (erratic is { } unstable)
         {
             var turn = unstable.SteeringPerturbationRadians;
             var blend = Math.Clamp((agent.ErraticAgeSeconds!.Value - ErraticWarningSeconds) / .75, 0, 1);
-            var lateral = new Vector3d(-segment.TangentXy.Y, segment.TangentXy.X, 0);
+            var (sin, cos) = Math.SinCos(agent.HeadingRadians);
+            var lateral = new Vector3d(-sin, cos, 0);
             agent.PositionEnu += lateral * (turn * 3 * blend);
             agent.HeadingRadians += turn * blend;
         }
@@ -385,44 +448,56 @@ public sealed partial class TrafficBenchSimulator
         return nextIds[fallbackIdx];
     }
 
-    private bool CanEnterSegmentSafely(AgentState agent, string nextSegId)
+    private void RemoveAgent(AgentState agent)
     {
-        if (!agent.IsVehicle)
-            return true;
+        _agents.Remove(agent);
+        if (agent.IsVehicle)
+            _vehiclesByLane[agent.SegmentId].Remove(agent);
+        ReleaseJunction(agent);
+    }
 
-        var entrySpacing = VehicleLengthMetres + MinVehicleBumperGapMetres;
-        foreach (var other in _agents)
-        {
-            if (ReferenceEquals(other, agent) || !other.IsVehicle)
-                continue;
-            if (string.Equals(other.SegmentId, nextSegId, StringComparison.Ordinal) && other.DistanceAlongSegment < entrySpacing)
-                return false;
-        }
-        return true;
+    private void AddLaneOccupant(string laneId, AgentState agent)
+    {
+        if (!_vehiclesByLane.TryGetValue(laneId, out var lane))
+            _vehiclesByLane[laneId] = lane = [];
+        lane.Add(agent);
+    }
+
+    private bool CanEnterSegmentSafely(AgentState agent, string nextSegId) =>
+        !agent.IsVehicle || !LaneEntryOccupied(agent, nextSegId, VehicleLengthMetres + MinVehicleBumperGapMetres);
+
+    private bool LaneEntryOccupied(AgentState agent, string laneId, double clearance)
+    {
+        if (!_vehiclesByLane.TryGetValue(laneId, out var lane)) return false;
+        foreach (var other in lane)
+            if (!ReferenceEquals(agent, other) && other.DistanceAlongSegment < clearance)
+                return true;
+        return false;
     }
 
     private double FindGapToLeadingVehicle(AgentState agent, RoadLaneSegment segment)
     {
         var minGap = double.PositiveInfinity;
-        foreach (var other in _agents)
+        ScanLane(agent.SegmentId, -agent.DistanceAlongSegment);
+        var remaining = segment.LengthMetres - agent.DistanceAlongSegment;
+        if (remaining < (VehicleLengthMetres + MinVehicleBumperGapMetres) * 1.6)
         {
-            if (ReferenceEquals(other, agent) || !other.IsVehicle)
-                continue;
+            foreach (var nextId in segment.NextSegmentIds)
+                ScanLane(nextId, remaining);
+        }
+        return minGap;
 
-            if (string.Equals(other.SegmentId, agent.SegmentId, StringComparison.Ordinal))
+        void ScanLane(string laneId, double offset)
+        {
+            if (!_vehiclesByLane.TryGetValue(laneId, out var lane)) return;
+            foreach (var other in lane)
             {
-                var diff = other.DistanceAlongSegment - agent.DistanceAlongSegment;
-                if (diff > 0 && diff < minGap)
-                    minGap = diff;
-            }
-            else if (segment.NextSegmentIds.Contains(other.SegmentId, StringComparer.Ordinal))
-            {
-                var diff = (segment.LengthMetres - agent.DistanceAlongSegment) + other.DistanceAlongSegment;
+                if (ReferenceEquals(other, agent)) continue;
+                var diff = other.DistanceAlongSegment + offset;
                 if (diff > 0 && diff < minGap)
                     minGap = diff;
             }
         }
-        return minGap;
     }
 
     private bool HasPedestrianOnUpcomingCrosswalk(RoadLaneSegment vehicleSegment, double remainingOnSegment)
@@ -468,7 +543,7 @@ public sealed partial class TrafficBenchSimulator
         for (var i = 0; i < _deadlockRemovalScratch.Count; i++)
         {
             var dead = _deadlockRemovalScratch[i];
-            _agents.Remove(dead);
+            RemoveAgent(dead);
             DeadlockRemovals++;
             if (_respawnAfterDeadlockRemoval)
             {
@@ -504,7 +579,7 @@ public sealed partial class TrafficBenchSimulator
         var pool = isVehicle ? _graph.VehicleSegments : _graph.PedestrianSegments;
         foreach (var seg in pool)
         {
-            if (seg.LengthMetres < 12.0)
+            if (WesternTrafficNetwork.Contains(seg) || seg.LengthMetres < 12.0)
                 continue;
             var candidateDist = seg.LengthMetres * 0.5;
             var pos = seg.EvaluateEnu(candidateDist);
@@ -514,7 +589,7 @@ public sealed partial class TrafficBenchSimulator
             if (IsSpacingClear(pos, isVehicle ? 8.0 : 1.5, isVehicle))
             {
                 _nextSpawnSerial++;
-                _agents.Add(new AgentState
+                var replacement = new AgentState
                 {
                     Id = $"{(isVehicle ? "car" : "ped")}_respawn_{_nextSpawnSerial}",
                     IsVehicle = isVehicle,
@@ -525,7 +600,9 @@ public sealed partial class TrafficBenchSimulator
                     PositionEnu = pos,
                     PreviousPositionEnu = pos,
                     HeadingRadians = seg.HeadingRadians,
-                });
+                };
+                _agents.Add(replacement);
+                if (isVehicle) AddLaneOccupant(seg.Id, replacement);
                 return true;
             }
         }
@@ -547,7 +624,7 @@ public sealed partial class TrafficBenchSimulator
     private void SeedInitialAgents()
     {
         var vehicleSlots = new List<(RoadLaneSegment Seg, double Dist, Vector3d Pos)>();
-        foreach (var seg in _graph.VehicleSegments.Where(s => s.LengthMetres >= 12.0))
+        foreach (var seg in _graph.VehicleSegments.Where(s => !WesternTrafficNetwork.Contains(s) && s.LengthMetres >= 12.0))
         {
             for (var d = 5.0; d <= seg.LengthMetres - 5.0; d += 7.5)
             {
@@ -580,7 +657,7 @@ public sealed partial class TrafficBenchSimulator
         var pedSlots = new List<(RoadLaneSegment Seg, double Dist, Vector3d Pos)>();
         foreach (var seg in _graph.PedestrianSegments)
         {
-            if (seg.IsCrosswalk || seg.LengthMetres < 8.0)
+            if (WesternTrafficNetwork.Contains(seg) || seg.IsCrosswalk || seg.LengthMetres < 8.0)
                 continue;
             for (var d = 2.0; d <= seg.LengthMetres - 2.0; d += 5.5)
                 pedSlots.Add((seg, d, seg.EvaluateEnu(d)));

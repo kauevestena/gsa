@@ -31,6 +31,8 @@ public sealed record TrafficExclusionZone(
 
 public sealed class RoadLaneSegment
 {
+    private readonly Vector3d? _turnControlEnu;
+
     public string Id { get; }
     public string FromNodeId { get; }
     public string ToNodeId { get; }
@@ -44,6 +46,8 @@ public sealed class RoadLaneSegment
     public SignalGroup SignalGroup { get; }
     public double SpeedLimitMetresPerSecond { get; }
     public IReadOnlyList<string> NextSegmentIds { get; }
+    public string? JunctionId { get; }
+    public double ArrivalPauseSeconds { get; }
 
     public RoadLaneSegment(
         string id,
@@ -55,7 +59,10 @@ public sealed class RoadLaneSegment
         bool isCrosswalk,
         SignalGroup signalGroup,
         double speedLimitMetresPerSecond,
-        IEnumerable<string> nextSegmentIds)
+        IEnumerable<string> nextSegmentIds,
+        string? junctionId = null,
+        Vector3d? turnControlEnu = null,
+        double arrivalPauseSeconds = 0)
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("Segment ID is required.", nameof(id));
@@ -72,7 +79,21 @@ public sealed class RoadLaneSegment
         ToNodeId = toNodeId;
         StartEnu = startEnu;
         EndEnu = endEnu;
+        _turnControlEnu = turnControlEnu;
+        JunctionId = junctionId;
+        ArrivalPauseSeconds = arrivalPauseSeconds;
         LengthMetres = length;
+        if (turnControlEnu is { } control)
+        {
+            LengthMetres = 0;
+            var previous = startEnu;
+            for (var i = 1; i <= 8; i++)
+            {
+                var sample = EvaluateTurn(control, i / 8.0);
+                LengthMetres += (sample - previous).Length;
+                previous = sample;
+            }
+        }
         TangentXy = new Vector3d(delta.X / length, delta.Y / length, delta.Z / length);
         HeadingRadians = Math.Atan2(delta.Y, delta.X);
         IsVehicleLane = isVehicleLane;
@@ -88,8 +109,19 @@ public sealed class RoadLaneSegment
     {
         var clamped = Math.Clamp(distanceMetres, 0.0, LengthMetres);
         var t = clamped / LengthMetres;
-        return StartEnu + (EndEnu - StartEnu) * t;
+        return _turnControlEnu is { } control ? EvaluateTurn(control, t) : StartEnu + (EndEnu - StartEnu) * t;
     }
+
+    public double EvaluateHeadingRadians(double distanceMetres)
+    {
+        if (_turnControlEnu is not { } control) return HeadingRadians;
+        var t = Math.Clamp(distanceMetres / LengthMetres, 0, 1);
+        var tangent = (control - StartEnu) * (1 - t) + (EndEnu - control) * t;
+        return Math.Atan2(tangent.Y, tangent.X);
+    }
+
+    private Vector3d EvaluateTurn(Vector3d control, double t) =>
+        StartEnu + (control - StartEnu) * (2 * t * (1 - t)) + (EndEnu - StartEnu) * (t * t);
 }
 
 /// <summary>Signalized multi-corridor vehicle and sidewalk/crosswalk graph around the tutorial block.</summary>
