@@ -2,6 +2,11 @@ extends Node
 
 
 func _ready() -> void:
+	if "--market-job-smoke" in OS.get_cmdline_user_args() and not get_tree().root.has_node("MarketJobSmoke"):
+		var job := preload("res://tests/MarketJobSmoke.gd").new()
+		job.name = "MarketJobSmoke"
+		get_tree().root.add_child.call_deferred(job)
+		return
 	if "--park-run-smoke" in OS.get_cmdline_user_args() and not get_tree().root.has_node("ParkSprintSmoke"):
 		var ride := preload("res://tests/ParkSprintSmoke.gd").new()
 		ride.name = "ParkSprintSmoke"

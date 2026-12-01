@@ -85,8 +85,9 @@ public partial class SaoDatumCityScene
                 }
             }
             root.AddChild(batch.BuildSingleMeshInstance("Building", GeometryInstance3D.ShadowCastingSetting.Off)!);
-            root.AddChild(new Label3D { Text = market ? "west.market_hall" : "west.depot", Position = new(0,5,-11),
-                Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, VisibilityRangeEnd = 90 });
+            if (!market || !_quickMarketJob)
+                root.AddChild(new Label3D { Text = market ? "west.market_hall" : "west.depot", Position = new(0,5,-11),
+                    Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, VisibilityRangeEnd = 90 });
             parent.AddChild(root);
         }
     }

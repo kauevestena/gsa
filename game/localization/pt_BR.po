@@ -2503,3 +2503,117 @@ msgstr "Mercado Municipal"
 
 msgid "west.depot"
 msgstr "Estação de Cargas"
+
+msgid "market.menu"
+msgstr "Jogo rápido: Serviço no Mercado"
+
+msgid "market.title"
+msgstr "O MERCADO ABRE EM CINCO MINUTOS"
+
+msgid "market.brief_objective"
+msgstr "Um serviço para a feirante do mercado"
+
+msgid "market.briefing"
+msgstr "Feirante: “Dá pra mapear três lados do mercado antes de abrir? Preciso de dois ângulos de cada parede.”"
+
+msgid "market.start"
+msgstr "Aceitar serviço [E]"
+
+msgid "market.calm_on"
+msgstr "Cidade Calma: Sim"
+
+msgid "market.calm_off"
+msgstr "Cidade Calma: Não"
+
+msgid "market.calm_clock"
+msgstr "SEM LIMITE"
+
+msgid "market.progress"
+msgstr "Fachadas levantadas: {0}/{1}"
+
+msgid "market.objective"
+msgstr "{0} · ângulo {1}/2"
+
+msgid "market.controls"
+msgstr "WASD / setas: andar   C: foto   V: câmera   E: falar   R: repetir   Esc: menu"
+
+msgid "market.first_spot"
+msgstr "Ângulo 1"
+
+msgid "market.second_spot"
+msgstr "Ângulo 2"
+
+msgid "market.vendor"
+msgstr "Feirante [E]"
+
+msgid "market.return"
+msgstr "Volte ao marcador verde da feirante"
+
+msgid "market.deliver_hint"
+msgstr "As três fachadas estão prontas. Volte à feirante e pressione E para entregar."
+
+msgid "market.delivered"
+msgstr "Levantamento entregue"
+
+msgid "market.closed"
+msgstr "O mercado abriu"
+
+msgid "market.expired"
+msgstr "Hora de abrir! Pressione R para tentar de novo ou ative Cidade Calma antes de aceitar o serviço."
+
+msgid "market.paid"
+msgstr "Serviço concluído · +{0} Coords nesta partida. A carreira não foi alterada."
+
+msgid "market.retry"
+msgstr "Tentar de novo [R]"
+
+msgid "market.menu_return"
+msgstr "Menu principal"
+
+msgid "market.facade.awning"
+msgstr "Toldos listrados"
+
+msgid "market.facade.produce"
+msgstr "Parede das hortaliças"
+
+msgid "market.facade.warehouse"
+msgstr "Parede do depósito"
+
+msgid "market.shot.walk"
+msgstr "Vá até o anel verde e vire para o letreiro dourado na parede. Pressione C para tirar a primeira foto."
+
+msgid "market.shot.firstangle"
+msgstr "Primeira foto salva. Tente outra do novo anel verde, mais para o lado."
+
+msgid "market.shot.moreparallax"
+msgstr "As fotos estão quase na mesma linha. Mova-se para o lado até o anel verde e aponte de novo para: {0}."
+
+msgid "market.shot.outofrange"
+msgstr "Fique entre 4 e 32 m da parede, perto do anel verde, e tente de novo."
+
+msgid "market.shot.wrongside"
+msgstr "Contorne o prédio até o anel verde. Você está do lado errado desta parede."
+
+msgid "market.shot.aim"
+msgstr "Vire para o letreiro dourado na parede e pressione C."
+
+msgid "market.shot.blocked"
+msgstr "Algo está bloqueando a vista. Procure um ponto de onde veja o letreiro dourado e tente de novo."
+
+msgid "market.shot.truck"
+msgstr "O caminhão de entregas está no caminho. Espere ele sair ou procure um ângulo livre."
+
+msgid "market.shot.surveyed"
+msgstr "Fachada concluída! Siga o novo anel verde para começar a próxima parede."
+
+msgid "market.menu_hint"
+msgstr "Dois ângulos, três fachadas e um mercado prestes a abrir."
+
+msgid "market.hall_sign"
+msgstr "MERCADO MUNICIPAL"
+
+msgid "market.at_marker"
+msgstr "No marcador"
+
+msgid "market.marker_distance"
+msgstr "{0} Marcador · {1} m"

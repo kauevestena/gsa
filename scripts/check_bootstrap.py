@@ -134,6 +134,12 @@ def main() -> int:
             run(name, [*command, "--headless", "--fixed-fps", "60", "--", "--park-run-smoke"],
                 runtime_env=isolated, marker="GSA_PARK_SPRINT_SMOKE_OK")
 
+    def run_market_job(name, command, runtime_env):
+        with tempfile.TemporaryDirectory(prefix="gsa-market-job-") as data:
+            isolated = dict(runtime_env, XDG_DATA_HOME=data, APPDATA=data)
+            run(name, [*command, "--headless", "--fixed-fps", "60", "--", "--market-job-smoke"],
+                runtime_env=isolated, marker="GSA_MARKET_JOB_SMOKE_OK")
+
     try:
         expected_sdk = json.loads((ROOT / "global.json").read_text())["sdk"]["version"]
         actual_sdk = run("dotnet-version", [dotnet, "--version"])
@@ -219,6 +225,7 @@ def main() -> int:
         run("western-drive", [godot, "--headless", "--fixed-fps", "60", "--path", "game",
                               "--script", "res://tests/WesternDrive.gd"], marker="GSA_WEST_DRIVE_OK")
         ride_park_sprint("park-sprint", [godot, "--path", "game"], env)
+        run_market_job("market-job", [godot, "--path", "game"], env)
         smoke = run("editor-smoke", [godot, "--headless", "--path", "game", "--", "--smoke-test"],
                     marker="GSA_BOOTSTRAP_SMOKE_OK")
         for marker in ("GSA_BRIDGE_SMOKE_OK", "GSA_LOCALIZATION_SMOKE_OK"):
@@ -298,6 +305,7 @@ def main() -> int:
                 executable = wrapper if target == "windows" and wrapper.exists() else binary
                 prefix = ["unshare", "--user", "--map-root-user", "--net"] if args.offline_smoke else []
                 ride_park_sprint(f"export-park-sprint-{target}", prefix + [executable], clean)
+                run_market_job(f"export-market-job-{target}", prefix + [executable], clean)
                 output = run(f"export-smoke-{target}", prefix + [executable, "--headless", "--", "--smoke-test"],
                              marker="GSA_BOOTSTRAP_SMOKE_OK", runtime_env=clean)
                 if any(marker not in output for marker in ("GSA_BRIDGE_SMOKE_OK", "GSA_LOCALIZATION_SMOKE_OK")):

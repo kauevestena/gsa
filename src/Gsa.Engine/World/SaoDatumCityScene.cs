@@ -157,7 +157,8 @@ public partial class SaoDatumCityScene : Node3D
             LocalizationService.EnsureCatalogsLoaded();
             var launch = GetTree().Root.GetMeta(SandboxModeKey, "career").AsString();
             _quickParkRun = launch == "park_run";
-            _isSandbox = _quickParkRun || launch == "sandbox" || OS.HasEnvironment("GSA_SANDBOX") ||
+            _quickMarketJob = launch == "market_job";
+            _isSandbox = _quickParkRun || _quickMarketJob || launch == "sandbox" || OS.HasEnvironment("GSA_SANDBOX") ||
                          OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--sandbox", StringComparison.Ordinal));
             _perfProbe = GsaPerfProbe.TryCreateFromArgs(this, _isSandbox ? "sao_datum_sandbox" : "sao_datum_city");
 
@@ -170,22 +171,33 @@ public partial class SaoDatumCityScene : Node3D
 
             _citySaveSmoke = OS.GetCmdlineUserArgs().Contains("--city-save-smoke");
             if (_citySaveSmoke) _isSandbox = false;
-            var saveDir = _citySaveSmoke
-                ? (_citySmokeDirectory = Path.Combine(Path.GetTempPath(), "gsa-city-save-smoke-" + Guid.NewGuid().ToString("N")))
-                : ProjectSettings.GlobalizePath(_isSandbox ? "user://sandbox-session" : "user://career-main");
-            _saveManager = new SaveGameManager(saveDir);
+            if (!_quickMarketJob)
+            {
+                var saveDir = _citySaveSmoke
+                    ? (_citySmokeDirectory = Path.Combine(Path.GetTempPath(), "gsa-city-save-smoke-" + Guid.NewGuid().ToString("N")))
+                    : ProjectSettings.GlobalizePath(_isSandbox ? "user://sandbox-session" : "user://career-main");
+                _saveManager = new SaveGameManager(saveDir);
+            }
 
             BuildCityEnvironment();
             BuildSemanticWorld();
-            BuildCollectiblesAndLandmarks();
+            if (!_quickMarketJob) BuildCollectiblesAndLandmarks();
             BuildPlayerAndTraffic();
-            BuildCityEverydayActors();
-            BuildLidarPointCloudOverlay();
-            BuildImpactVfxOverlay();
-            BuildHudAndTablet();
-            BuildParkHud();
+            if (!_quickMarketJob)
+            {
+                BuildCityEverydayActors();
+                BuildLidarPointCloudOverlay();
+                BuildImpactVfxOverlay();
+                BuildHudAndTablet();
+                BuildParkHud();
+            }
 
-            if (_quickParkRun)
+            if (_quickMarketJob)
+            {
+                BuildMarketJob();
+                RestartMarketJob();
+            }
+            else if (_quickParkRun)
             {
                 _calmPolicy.SetCalmCityEnabled(true);
                 RestartQuickParkRun();
@@ -324,14 +336,14 @@ public partial class SaoDatumCityScene : Node3D
         // Commerce Street promenade, storefronts, curbs, signals, streetlamps & water tanks
         _cityVisuals.BuildCommerceStreetDetails(visualBase, _fullManifest, _coordinates, _atmosphere, includeBeacons: false);
         BuildStreetInteractions(visualBase);
-        if (!_quickParkRun)
+        if (!_quickParkRun && !_quickMarketJob)
         {
             BuildWorldParkedVehicles(visualBase);
             BuildCityEarlyHazardActors(visualBase);
         }
 
         // Glowing GTA III Beacons for Office, Unload, and 8 Geodetic Benchmarks (hidden in Quick Park Sprint)
-        if (!_quickParkRun)
+        if (!_quickParkRun && !_quickMarketJob)
         {
             foreach (var id in new[] { "office_entry", "unload_point", "unload_point_north" })
             {
@@ -549,6 +561,8 @@ public partial class SaoDatumCityScene : Node3D
         _mobility.AttachAvatar(_benchRoot, spawn, LocomotionMode.Handcart);
         _locomotion = new LocomotionSimulator(spawn, Math.PI, LocomotionMode.Handcart, CitySaveBounds);
 
+        _audio = new GsaProceduralAudio(this);
+        if (_quickMarketJob) return;
         _traffic = new TrafficBenchAdapter(_coordinates, new TrafficBenchSimulator(OldCenterTrafficNetwork.Create(westernNeighborhoods: !_quickParkRun)));
         _traffic.AttachBenchMeshes(_benchRoot, warnForErraticDrivers: true);
         _cityVisuals.AddOldCenterTrafficSignals(_benchRoot, _coordinates, _traffic.Simulator.Graph);
@@ -556,7 +570,6 @@ public partial class SaoDatumCityScene : Node3D
             Position = _coordinates.ToGodot(OldCenterTrafficNetwork.MusicBarEnu + Vector3d.UnitZ * 2.6),
             FontSize = 42, PixelSize = .009f, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled };
         _benchRoot.AddChild(venue);
-        _audio = new GsaProceduralAudio(this);
     }
 
     private void BuildLidarPointCloudOverlay()
@@ -929,6 +942,11 @@ public partial class SaoDatumCityScene : Node3D
     {
         if (delta <= 0) return;
         _tick++;
+        if (_quickMarketJob)
+        {
+            StepMarketJob(delta);
+            return;
+        }
 
         if (_citySaveSmoke && !_citySaveSmokeCompleted)
         {
@@ -1821,6 +1839,11 @@ public partial class SaoDatumCityScene : Node3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_quickMarketJob)
+        {
+            HandleMarketInput(@event);
+            return;
+        }
         if (_chaseCamera.HandleInput(@event))
         {
             GetViewport().SetInputAsHandled();
