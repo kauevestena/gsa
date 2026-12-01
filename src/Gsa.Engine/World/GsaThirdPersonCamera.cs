@@ -96,7 +96,8 @@ public sealed class GsaThirdPersonCamera
         LocomotionMode platformMode,
         PhysicsDirectSpaceState3D? spaceState,
         double gimbalinaStress = 0.0,
-        double clockSeconds = 0.0)
+        double clockSeconds = 0.0,
+        bool allowKeyboardOrbit = true)
     {
         var fdt = (float)Math.Clamp(dt, 0.001, 0.1);
         var targetYaw = (float)headingRadians;
@@ -107,7 +108,9 @@ public sealed class GsaThirdPersonCamera
         }
 
         // Q/E keyboard camera orbit
-        var orbitDir = (Input.IsPhysicalKeyPressed(Key.Q) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(Key.E) ? 1f : 0f);
+        var orbitDir = allowKeyboardOrbit
+            ? (Input.IsPhysicalKeyPressed(Key.Q) ? 1f : 0f) - (Input.IsPhysicalKeyPressed(Key.E) ? 1f : 0f)
+            : 0f;
         if (MathF.Abs(orbitDir) > 0.01f)
             _orbitYawOffset += orbitDir * 1.8f * fdt;
         else if (MathF.Abs((float)speedMps) > 1.2f && !_rightMouseOrbiting)

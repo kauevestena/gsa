@@ -119,6 +119,20 @@ theme_override_fonts/font = SubResource("Wordmark")
 theme_override_font_sizes/font_size = 76
 text = "GSA"
 
+[node name="PlayMarket" type="Button" parent="MenuPanel/Menu"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 45)
+theme_override_styles/normal = SubResource("Featured")
+theme_override_styles/pressed = SubResource("FeaturedHover")
+theme_override_styles/hover = SubResource("FeaturedHover")
+theme_override_colors/font_color = Color(0.055, 0.12, 0.13, 1)
+theme_override_colors/font_hover_color = Color(0.055, 0.12, 0.13, 1)
+theme_override_colors/font_focus_color = Color(0.055, 0.12, 0.13, 1)
+theme_override_colors/font_pressed_color = Color(0.055, 0.12, 0.13, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.055, 0.12, 0.13, 1)
+alignment = 0
+
 [node name="PlayChallenge" type="Button" parent="MenuPanel/Menu"]
 unique_name_in_owner = true
 layout_mode = 2

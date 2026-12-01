@@ -14,6 +14,7 @@ public partial class Bootstrap : Control
     private readonly LocalizationService _localization = new();
     private Camera3D? _menuCamera;
     private float _menuOrbitAngle;
+    private string _quickPlayHint = "market.menu_hint";
     private GsaPerfProbe? _perfProbe;
 
     public override void _Ready()
@@ -43,7 +44,10 @@ public partial class Bootstrap : Control
         GetNode<Button>("%QuitButton").Pressed += () => GetTree().Quit();
 
         GetNode<Button>("%PlayChallenge").Pressed += () => OpenCity("park_run");
-        GetNode<Button>("%PlayChallenge").GrabFocus();
+        GetNode<Button>("%PlayMarket").Pressed += () => OpenCity("market_job");
+        BindQuickPlayHint("%PlayMarket", "market.menu_hint");
+        BindQuickPlayHint("%PlayChallenge", "park.menu_hint");
+        GetNode<Button>("%PlayMarket").GrabFocus();
         if (!_smokeTest && !string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase))
             Build3DMenuDiorama();
 
@@ -182,7 +186,7 @@ public partial class Bootstrap : Control
 
     private void ChangeLanguage(string locale)
     {
-        var result = _localization.SetLocale(locale, persist: !OS.GetCmdlineUserArgs().Contains("--park-run-smoke"));
+        var result = _localization.SetLocale(locale, persist: !OS.GetCmdlineUserArgs().Any(arg => arg is "--park-run-smoke" or "--market-job-smoke"));
         if (result != Error.Ok)
             GetNode<Label>("%Hint").Text = _localization.Translate("bootstrap.language_error");
     }
@@ -208,10 +212,23 @@ public partial class Bootstrap : Control
 
     public override void _ExitTree() => _localization.Dispose();
 
+    private void BindQuickPlayHint(string path, string key)
+    {
+        var button = GetNode<Button>(path);
+        void ShowHint()
+        {
+            _quickPlayHint = key;
+            GetNode<Label>("%Hint").Text = _localization.Translate(key);
+        }
+        button.FocusEntered += ShowHint;
+        button.MouseEntered += ShowHint;
+    }
+
     private void RefreshText()
     {
-        GetNode<Label>("%Hint").Text = _localization.Translate("park.menu_hint");
+        GetNode<Label>("%Hint").Text = _localization.Translate(_quickPlayHint);
         GetNode<Button>("%PlayChallenge").Text = _localization.Translate("park.title");
+        GetNode<Button>("%PlayMarket").Text = _localization.Translate("market.menu");
         GetNode<Button>("%Portuguese").Text = "PT-BR";
         GetNode<Button>("%English").Text = "EN-US";
         GetNode<Button>("%Portuguese").TooltipText = _localization.Translate("language.pt_BR");

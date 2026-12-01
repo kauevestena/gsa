@@ -2503,3 +2503,117 @@ msgstr "Market Hall"
 
 msgid "west.depot"
 msgstr "Freight Depot"
+
+msgid "market.menu"
+msgstr "Quick Play: Market Job"
+
+msgid "market.title"
+msgstr "THE MARKET OPENS IN FIVE MINUTES"
+
+msgid "market.brief_objective"
+msgstr "A job from the Market Hall vendor"
+
+msgid "market.briefing"
+msgstr "Vendor: “Can you map three sides of the market before we open? I need two angles of each wall.”"
+
+msgid "market.start"
+msgstr "Accept job [E]"
+
+msgid "market.calm_on"
+msgstr "Calm City: On"
+
+msgid "market.calm_off"
+msgstr "Calm City: Off"
+
+msgid "market.calm_clock"
+msgstr "NO TIME LIMIT"
+
+msgid "market.progress"
+msgstr "Façades surveyed: {0}/{1}"
+
+msgid "market.objective"
+msgstr "{0} · angle {1}/2"
+
+msgid "market.controls"
+msgstr "WASD / arrows: move   C: photo   V: view   E: vendor   R: retry   Esc: menu"
+
+msgid "market.first_spot"
+msgstr "Angle 1"
+
+msgid "market.second_spot"
+msgstr "Angle 2"
+
+msgid "market.vendor"
+msgstr "Vendor [E]"
+
+msgid "market.return"
+msgstr "Return to the green vendor marker"
+
+msgid "market.deliver_hint"
+msgstr "All three façades are ready. Walk back to the vendor and press E to deliver."
+
+msgid "market.delivered"
+msgstr "Survey delivered"
+
+msgid "market.closed"
+msgstr "The market has opened"
+
+msgid "market.expired"
+msgstr "Opening time! Press R to retry, or turn on Calm City before restarting the job."
+
+msgid "market.paid"
+msgstr "Job complete · +{0} Coords for this run. Career progress is unchanged."
+
+msgid "market.retry"
+msgstr "Try again [R]"
+
+msgid "market.menu_return"
+msgstr "Main menu"
+
+msgid "market.facade.awning"
+msgstr "Striped awnings"
+
+msgid "market.facade.produce"
+msgstr "Produce wall"
+
+msgid "market.facade.warehouse"
+msgstr "Storage wall"
+
+msgid "market.shot.walk"
+msgstr "Find the green ring and face the gold label on the wall. Press C to take your first shot."
+
+msgid "market.shot.firstangle"
+msgstr "First shot saved. Try another from the new green ring, farther to the side."
+
+msgid "market.shot.moreparallax"
+msgstr "The shots look down nearly the same line. Move sideways to the green ring, then aim back at {0}."
+
+msgid "market.shot.outofrange"
+msgstr "Get 4–32 m from the wall at the green ring, then try again."
+
+msgid "market.shot.wrongside"
+msgstr "Walk around the building to the green ring. You’re on the wrong side of this wall."
+
+msgid "market.shot.aim"
+msgstr "Turn to face the gold label on the wall, then press C."
+
+msgid "market.shot.blocked"
+msgstr "Something is in the way. Move to a clear view of the gold label and try again."
+
+msgid "market.shot.truck"
+msgstr "The delivery truck is blocking the shot. Wait for it to pull away or find a clear angle."
+
+msgid "market.shot.surveyed"
+msgstr "Façade complete! Follow the new green ring to start the next wall."
+
+msgid "market.menu_hint"
+msgstr "Two angles, three façades, one market deadline."
+
+msgid "market.hall_sign"
+msgstr "MUNICIPAL MARKET"
+
+msgid "market.at_marker"
+msgstr "At the marker"
+
+msgid "market.marker_distance"
+msgstr "{0} Marker · {1} m"
