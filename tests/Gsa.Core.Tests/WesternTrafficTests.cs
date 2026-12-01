@@ -138,9 +138,9 @@ public sealed class WesternTrafficTests
                 {
                     if (!other.IsVehicle || agent.Id == other.Id || agent.SegmentId != other.SegmentId) continue;
                     sawAlignedCars = true;
-                    Assert.True(Math.Abs(agent.DistanceAlongSegmentMetres - other.DistanceAlongSegmentMetres) >=
-                        TrafficBenchSimulator.VehicleLengthMetres + TrafficBenchSimulator.MinVehicleBumperGapMetres - 1e-8,
-                        $"Cars violated the bumper gap on {lane.Id} at tick {tick}.");
+                    var gap = Math.Abs(agent.DistanceAlongSegmentMetres - other.DistanceAlongSegmentMetres);
+                    Assert.True(gap >= TrafficBenchSimulator.VehicleLengthMetres + TrafficBenchSimulator.MinVehicleBumperGapMetres - 1e-8,
+                        $"Gap {gap:G17} on {lane.Id} at tick {tick}: {agent.Id} at {agent.DistanceAlongSegmentMetres:G17}, {other.Id} at {other.DistanceAlongSegmentMetres:G17}.");
                 }
             }
         }

@@ -372,6 +372,8 @@ public sealed partial class TrafficBenchSimulator
             if (!CanUseJunction(agent, nextSegment) || !CanEnterSegmentSafely(agent, nextSegId))
             {
                 nextDistance = segment.LengthMetres - 0.05;
+                if (western)
+                    nextDistance = Math.Max(nextDistance, agent.DistanceAlongSegment);
                 agent.Speed = 0.0;
                 if (nextSegment.JunctionId is not null)
                     agent.WaitingAtSignal = true;
@@ -384,6 +386,7 @@ public sealed partial class TrafficBenchSimulator
             }
             EnterJunction(agent, nextSegment);
             agent.SegmentId = nextSegId;
+            agent.DistanceAlongSegment = 0;
             agent.PendingSegmentId = null;
             agent.IgnoreSignalThisApproach = null;
             nextDistance = overflow;
