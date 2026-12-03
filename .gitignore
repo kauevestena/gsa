@@ -24,3 +24,6 @@ __pycache__/
 *.save.bak
 .DS_Store
 Thumbs.db
+
+# Local editor workspace settings
+/.vscode/
