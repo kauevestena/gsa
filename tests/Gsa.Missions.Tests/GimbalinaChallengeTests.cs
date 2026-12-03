@@ -21,10 +21,10 @@ public sealed class GimbalinaChallengeTests
     }
 
     [Theory]
-    [InlineData(0, 35, ParkRunMedal.Gold)]
-    [InlineData(5, 42, ParkRunMedal.Silver)]
-    [InlineData(5, 55, ParkRunMedal.Bronze)]
-    [InlineData(6, 35, ParkRunMedal.None)]
+    [InlineData(0, 19, ParkRunMedal.Gold)]
+    [InlineData(5, 23, ParkRunMedal.Silver)]
+    [InlineData(5, 30, ParkRunMedal.Bronze)]
+    [InlineData(6, 19, ParkRunMedal.None)]
     public void MedalRequiresOrderedGatesAndAtLeast95PercentOfActualHeadSamples(int badSamples, int seconds, ParkRunMedal medal)
     {
         var run = Start();
@@ -88,5 +88,17 @@ public sealed class GimbalinaChallengeTests
         run.Step(.1, start, start + East, LocomotionMode.Bicycle, Level with { HasFledToSafety = true });
         Assert.Equal(ParkRunState.LostPartner, run.State);
         Assert.Equal(ParkRunMedal.None, run.Medal);
+    }
+
+    [Fact]
+    public void SprintCorridorBoostsCourseSpeedAndTightensMedalTargets()
+    {
+        Assert.True(GimbalinaChallenge.CourseMaxSpeedMetresPerSecond(LocomotionMode.Bicycle) >
+            PlatformProfile.Bicycle.MaxSpeedMetresPerSecond);
+        Assert.Equal(20, GimbalinaChallenge.GoldSeconds(LocomotionMode.Bicycle));
+        Assert.Equal(24, GimbalinaChallenge.SilverSeconds(LocomotionMode.Bicycle));
+        Assert.True(GimbalinaChallenge.IsInSprintCorridor(GimbalinaChallenge.Grid));
+        Assert.True(GimbalinaChallenge.IsInSprintCorridor(GimbalinaChallenge.Gates[2]));
+        Assert.False(GimbalinaChallenge.IsInSprintCorridor(new Vector3d(500232, 7400005, 100)));
     }
 }

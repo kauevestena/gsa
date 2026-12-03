@@ -1114,8 +1114,13 @@ public partial class SaoDatumCityScene : Node3D
         }
         else
         {
+            var sprintBoost = GimbalinaChallenge.IsEligible(activeMode) &&
+                (_quickParkRun || (_activeContract is null &&
+                    (_parkRun.State == ParkRunState.Riding || GimbalinaChallenge.IsInSprintCorridor(activePos))))
+                ? GimbalinaChallenge.SprintSpeedMultiplier
+                : 1.0;
             var step = _locomotion.Step(delta, input, 0.0, weather.SurfaceGripMultiplier, GetNearbyObstacles(activePos),
-                p => GetTerrainElevationEnu(p.X, p.Y));
+                p => GetTerrainElevationEnu(p.X, p.Y), sprintBoost);
             activePos = step.PositionEnu;
             activeHeading = step.HeadingRadians;
             activeSpeed = step.ForwardSpeedMetresPerSecond;
@@ -1157,7 +1162,7 @@ public partial class SaoDatumCityScene : Node3D
             // A coordinated turn leans the bike by atan(lateral acceleration / gravity).
             var yawRate = Math.IEEERemainder(activeHeading - previousHeading, Math.Tau) / delta;
             var lean = Math.Atan(activeSpeed * yawRate / 9.80665);
-            _parkBankRadians += (lean - _parkBankRadians) * (1 - Math.Exp(-delta / .10));
+            _parkBankRadians += (lean - _parkBankRadians) * (1 - Math.Exp(-delta / .085));
             activeRoll = _parkBankRadians;
         }
         else _parkBankRadians = activeRoll;

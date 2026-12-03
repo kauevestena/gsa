@@ -84,4 +84,75 @@ public sealed class OldCenterTrafficTests(ITestOutputHelper output)
         Assert.True(Vector3d.Dot(contact.Value.SafePlayerPositionEnu - agent.PositionEnu, forward) > 3.1);
         Assert.Null(simulator.FindVehicleContact(from + Vector3d.UnitZ * 6, to + Vector3d.UnitZ * 6, 1, dt));
     }
+
+    [Fact]
+    public void ErraticVehiclesTrackAlongVelocityAndAggressiveSubsetSwervesTowardPlayer()
+    {
+        var graph = OldCenterTrafficNetwork.Create();
+        var baseline = new TrafficBenchSimulator(graph, seed: 20261114UL);
+        var farPlayer = new Vector3d(500311, 7400126, 100);
+        const double dt = TrafficBenchSimulator.FixedDtSeconds;
+        var active = new CityTrafficConditions(farPlayer, IsNight: true, IsWeekend: true, ProtectFromErraticDrivers: false);
+
+        for (var i = 0; i < 240; i++)
+            baseline.Advance(dt, farPlayer, Vector3d.UnitY, active);
+
+        var agents = new List<TrafficVisualAgent>();
+        var checkedAlignment = 0;
+        for (var tick = 0; tick < 120; tick++)
+        {
+            baseline.CopyVisualAgentsTo(agents);
+            var prev = agents.Where(a => a.IsErratic).ToDictionary(a => a.Id, a => a.PositionEnu);
+            baseline.Advance(dt, farPlayer, Vector3d.UnitY, active);
+            baseline.CopyVisualAgentsTo(agents);
+            foreach (var curr in agents.Where(a => a.IsErratic && a.SpeedMetresPerSecond > 2.5))
+            {
+                if (!prev.TryGetValue(curr.Id, out var p0)) continue;
+                var delta = new Vector3d(curr.PositionEnu.X - p0.X, curr.PositionEnu.Y - p0.Y, 0);
+                if (delta.Length < 0.02 || delta.Length > 1.0) continue;
+                var stepDir = delta / delta.Length;
+                var headingDir = new Vector3d(Math.Cos(curr.HeadingRadians), Math.Sin(curr.HeadingRadians), 0);
+                Assert.True(Vector3d.Dot(headingDir, stepDir) > 0.96,
+                    $"Erratic car {curr.Id} moved sideways (dot={Vector3d.Dot(headingDir, stepDir):F3}).");
+                checkedAlignment++;
+            }
+        }
+        Assert.True(checkedAlignment > 10);
+
+        // Compare two identical simulators around an aggressive erratic car with vs without an ahead player.
+        var simBaseline = new TrafficBenchSimulator(graph, seed: 20261114UL);
+        var simTargeting = new TrafficBenchSimulator(graph, seed: 20261114UL);
+        for (var i = 0; i < 180; i++)
+        {
+            simBaseline.Advance(dt, farPlayer, Vector3d.UnitY, active);
+            simTargeting.Advance(dt, farPlayer, Vector3d.UnitY, active);
+        }
+        simBaseline.CopyVisualAgentsTo(agents);
+        var hunterSnap = simBaseline.GetSnapshots().First(s =>
+        {
+            var vis = agents.First(a => a.Id == s.Id);
+            return vis.IsErratic && TrafficBenchSimulator.IsAggressiveErraticAgent(vis.Id) &&
+                   s.SpeedMetresPerSecond > 2.0 &&
+                   s.DistanceAlongSegmentMetres < simBaseline.Graph.Segments[s.SegmentId].LengthMetres - 35.0;
+        });
+        var seg = simBaseline.Graph.Segments[hunterSnap.SegmentId];
+        var lateral = new Vector3d(-seg.TangentXy.Y, seg.TangentXy.X, 0);
+        var targetPlayer = seg.EvaluateEnu(hunterSnap.DistanceAlongSegmentMetres + 12.0) + lateral * 2.4;
+        var hunting = active with { PlayerPositionEnu = targetPlayer };
+
+        for (var i = 0; i < 60; i++)
+        {
+            simBaseline.Advance(dt, farPlayer, Vector3d.UnitY, active);
+            simTargeting.Advance(dt, targetPlayer, Vector3d.UnitY, hunting);
+        }
+
+        var baseSnap = simBaseline.GetSnapshots().First(s => s.Id == hunterSnap.Id);
+        var aimSnap = simTargeting.GetSnapshots().First(s => s.Id == hunterSnap.Id);
+        var lungeTowardPlayer = Vector3d.Dot(aimSnap.PositionEnu - baseSnap.PositionEnu, lateral);
+        Assert.True(lungeTowardPlayer > 0.5, $"Expected aggressive erratic car to swerve toward player, delta={lungeTowardPlayer:F3} m");
+
+        simTargeting.Advance(dt, targetPlayer, Vector3d.UnitY, hunting with { ProtectFromErraticDrivers = true });
+        simTargeting.CopyVisualAgentsTo(agents);
+        Assert.DoesNotContain(agents, a => a.IsErratic);
+    }
 }

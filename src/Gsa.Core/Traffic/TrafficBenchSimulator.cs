@@ -64,6 +64,7 @@ public sealed partial class TrafficBenchSimulator
         public bool CitySpawnClassified { get; set; }
         public double? ErraticAgeSeconds { get; set; }
         public double ErraticPeriodSeconds { get; set; }
+        public double AggressiveLungeOffsetMetres { get; set; }
         public bool? IgnoreSignalThisApproach { get; set; }
         public double StartledSeconds { get; set; }
         public Vector3d DodgeOffsetEnu { get; set; }
@@ -217,7 +218,7 @@ public sealed partial class TrafficBenchSimulator
                 UpdateCityDriver(agent, dtSeconds, conditions);
 
             agent.PreviousPositionEnu = agent.PositionEnu;
-            StepSingleAgent(agent, dtSeconds, city?.CruiseSpeedMultiplier ?? 1);
+            StepSingleAgent(agent, dtSeconds, city?.CruiseSpeedMultiplier ?? 1, city?.PlayerPositionEnu);
             if (agent.ErraticAgeSeconds.HasValue && city is not null &&
                 RoadNetworkGraph.DistancePointToSegmentXy(OldCenterTrafficNetwork.CheckpointEnu,
                     agent.PreviousPositionEnu, agent.PositionEnu) <= CityBlitzRadiusMetres)
@@ -242,7 +243,7 @@ public sealed partial class TrafficBenchSimulator
         }
     }
 
-    private void StepSingleAgent(AgentState agent, double dt, double cruiseMultiplier)
+    private void StepSingleAgent(AgentState agent, double dt, double cruiseMultiplier, Vector3d? playerPosEnu = null)
     {
         if (agent.ForcedStall)
         {
@@ -389,6 +390,7 @@ public sealed partial class TrafficBenchSimulator
             agent.DistanceAlongSegment = 0;
             agent.PendingSegmentId = null;
             agent.IgnoreSignalThisApproach = null;
+            agent.AggressiveLungeOffsetMetres = 0.0;
             nextDistance = overflow;
             if (segment.ArrivalPauseSeconds > 0)
             {
@@ -415,14 +417,59 @@ public sealed partial class TrafficBenchSimulator
             }
             agent.PositionEnu += agent.DodgeOffsetEnu;
         }
-        if (erratic is { } unstable)
+        if (erratic is { })
         {
-            var turn = unstable.SteeringPerturbationRadians;
-            var blend = Math.Clamp((agent.ErraticAgeSeconds!.Value - ErraticWarningSeconds) / .75, 0, 1);
-            var (sin, cos) = Math.SinCos(agent.HeadingRadians);
+            var age = agent.ErraticAgeSeconds!.Value - ErraticWarningSeconds;
+            var blend = Math.Clamp(age / .75, 0, 1);
+            var rollScale = Math.Clamp(agent.Speed / 1.2, 0, 1);
+            var yawScale = Math.Clamp(agent.Speed / 1.2, 0.15, 1);
+            var clampedPeriod = Math.Clamp(agent.ErraticPeriodSeconds, 2.0, 5.0);
+            var omega = 2.0 * Math.PI / clampedPeriod;
+            // Incoming: heading follows the curved/junction segment at this distance, so derive the frame from it.
+            var baseHeading = agent.HeadingRadians;
+            var (sin, cos) = Math.SinCos(baseHeading);
+            var tangent = new Vector3d(cos, sin, 0);
             var lateral = new Vector3d(-sin, cos, 0);
-            agent.PositionEnu += lateral * (turn * 3 * blend);
-            agent.HeadingRadians += turn * blend;
+
+            var wiggleLat = blend * rollScale * (1.10 * Math.Sin(omega * age) + 0.36 * Math.Sin(2.7 * omega * age + 0.6));
+            var wiggleVelLat = blend * yawScale * (1.10 * omega * Math.Cos(omega * age) + 0.36 * 2.7 * omega * Math.Cos(2.7 * omega * age + 0.6));
+            var lungeVelLat = 0.0;
+
+            if (playerPosEnu is { } pPos && IsAggressiveErraticAgent(agent.Id) &&
+                !_graph.ExclusionZones.Any(z => RoadNetworkGraph.DistanceXy(pPos, z.CenterEnu) <= z.RadiusMetres + 1.5))
+            {
+                var toPlayer = pPos - agent.PositionEnu;
+                var ahead = Vector3d.Dot(toPlayer, tangent);
+                var pLat = Vector3d.Dot(toPlayer, lateral);
+                var prevLunge = agent.AggressiveLungeOffsetMetres;
+                if (ahead is >= -1.0 and <= 28.0 && Math.Abs(pLat) <= 5.2 && rollScale > 0.2)
+                {
+                    var desired = Math.Clamp(pLat, -2.8, 2.8) * blend;
+                    var lungeDelta = desired - prevLunge;
+                    var maxStep = 4.5 * dt;
+                    agent.AggressiveLungeOffsetMetres = prevLunge + (Math.Abs(lungeDelta) <= maxStep ? lungeDelta : Math.CopySign(maxStep, lungeDelta));
+                }
+                else
+                {
+                    var maxDecay = 2.2 * dt;
+                    agent.AggressiveLungeOffsetMetres = Math.Abs(prevLunge) <= maxDecay ? 0.0 : prevLunge - Math.CopySign(maxDecay, prevLunge);
+                }
+                lungeVelLat = (agent.AggressiveLungeOffsetMetres - prevLunge) / dt;
+            }
+            else if (Math.Abs(agent.AggressiveLungeOffsetMetres) > 0.0)
+            {
+                var maxDecay = 2.2 * dt;
+                var prevLunge = agent.AggressiveLungeOffsetMetres;
+                agent.AggressiveLungeOffsetMetres = Math.Abs(prevLunge) <= maxDecay ? 0.0 : prevLunge - Math.CopySign(maxDecay, prevLunge);
+            }
+
+            var totalLat = Math.Clamp(wiggleLat + agent.AggressiveLungeOffsetMetres * rollScale, -3.2, 3.2);
+            agent.PositionEnu += lateral * totalLat;
+            agent.HeadingRadians = baseHeading + Math.Atan2(wiggleVelLat + lungeVelLat, Math.Max(2.0, agent.Speed));
+        }
+        else
+        {
+            agent.AggressiveLungeOffsetMetres = 0.0;
         }
     }
 

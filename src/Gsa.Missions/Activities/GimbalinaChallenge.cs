@@ -11,23 +11,31 @@ public sealed class GimbalinaChallenge
 {
     public const double HeadToleranceRadians = 5 * Math.PI / 180;
     public const double RequiredSteadyFraction = .95;
-    public const double GateHalfWidth = 2.35;
+    public const double SprintSpeedMultiplier = 1.9;
+    public const double GateHalfWidth = 2.05;
     public static readonly Vector3d Start = new(500288, 7400350, 100);
     public static IReadOnlyList<Vector3d> Gates { get; } = Array.AsReadOnly(new[]
     {
         Start,
-        Start + new Vector3d(46, -4.5, 0),
-        Start + new Vector3d(97, 1, 0),
-        Start + new Vector3d(149, -4.5, 0),
-        Start + new Vector3d(200, -5, 0),
+        Start + new Vector3d(44, -6.6, 0),
+        Start + new Vector3d(96, -0.2, 0),
+        Start + new Vector3d(148, -7.6, 0),
+        Start + new Vector3d(200, -1.4, 0),
     });
     public static Vector3d Grid => Start - Vector3d.UnitX * 7;
     public static bool OverlapsCourse(double east, double north, double width, double depth) =>
         east + width / 2 > Grid.X - 8 && east - width / 2 < Gates[^1].X + 8 &&
         north + depth / 2 > Start.Y - 21 && north - depth / 2 < Start.Y + 5;
 
+    public static bool IsInSprintCorridor(Vector3d p) =>
+        p.X >= Grid.X - 6 && p.X <= Gates[^1].X + 10 &&
+        Math.Abs(p.Y - Start.Y) <= 13;
+
     public static bool IsEligible(LocomotionMode mode) =>
         mode is LocomotionMode.Handcart or LocomotionMode.Bicycle;
+
+    public static double CourseMaxSpeedMetresPerSecond(LocomotionMode mode) =>
+        PlatformProfile.ForMode(mode).MaxSpeedMetresPerSecond * SprintSpeedMultiplier;
 
     private int _samples;
     private int _steadySamples;
@@ -42,9 +50,9 @@ public sealed class GimbalinaChallenge
     public ParkRunMedal Medal { get; private set; }
 
     public static double GoldSeconds(LocomotionMode mode) =>
-        Math.Ceiling(200 / PlatformProfile.ForMode(mode).MaxSpeedMetresPerSecond * 1.15);
+        Math.Ceiling(200 / CourseMaxSpeedMetresPerSecond(mode) * 1.12);
     public static double SilverSeconds(LocomotionMode mode) =>
-        Math.Ceiling(200 / PlatformProfile.ForMode(mode).MaxSpeedMetresPerSecond * 1.40);
+        Math.Ceiling(200 / CourseMaxSpeedMetresPerSecond(mode) * 1.32);
 
     public void Step(double dt, Vector3d from, Vector3d to, LocomotionMode mode, GimbalinaStepResult head)
     {

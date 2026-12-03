@@ -24,8 +24,10 @@ public partial class SaoDatumCityScene
         public required double MaxEast { get; init; }
         public required double BaseSpeedMps { get; init; }
         public required bool IsErratic { get; init; }
+        public required bool TriesToHitPlayer { get; init; }
         public double East { get; set; }
         public double HeadingRadians { get; set; }
+        public double LungeOffsetNorth { get; set; }
         public Vector3d PositionEnu { get; set; }
         public Vector3d PreviousPositionEnu { get; set; }
         public double PauseSeconds { get; set; }
@@ -71,20 +73,20 @@ public partial class SaoDatumCityScene
         _commerceCars.Clear();
         _streetDogs.Clear();
 
-        var carSpecs = new (double East, double North, int Dir, double Speed, bool Erratic, int ColorIdx, double Phase)[]
+        var carSpecs = new (double East, double North, int Dir, double Speed, bool Erratic, bool Hunter, int ColorIdx, double Phase)[]
         {
-            (500028, 7399986.6, +1, 8.2, false, 0, 0.0),
-            (500084, 7399986.6, +1, 8.5, false, 1, 0.7),
-            (500142, 7399986.6, +1, 9.2, true,  3, 1.3),
-            (500196, 7399986.6, +1, 8.0, false, 2, 2.0),
-            (500046, 7399991.8, -1, 8.4, false, 2, 0.4),
-            (500112, 7399991.8, -1, 8.8, false, 0, 1.5),
-            (500178, 7399991.8, -1, 9.4, true,  3, 2.6),
-            (500216, 7399991.8, -1, 8.1, false, 1, 3.1),
-            (500038, 7400045.2, +1, 8.6, false, 1, 0.9),
-            (500138, 7400045.2, +1, 8.3, false, 2, 1.8),
-            (500078, 7400048.8, -1, 8.7, false, 0, 2.3),
-            (500188, 7400048.8, -1, 8.4, false, 1, 0.2),
+            (500028, 7399986.6, +1, 8.2, false, false, 0, 0.0),
+            (500084, 7399986.6, +1, 8.5, false, false, 1, 0.7),
+            (500142, 7399986.6, +1, 9.6, true,  true,  3, 1.3),
+            (500196, 7399986.6, +1, 8.0, false, false, 2, 2.0),
+            (500046, 7399991.8, -1, 8.4, false, false, 2, 0.4),
+            (500112, 7399991.8, -1, 9.2, true,  false, 0, 1.5),
+            (500178, 7399991.8, -1, 9.8, true,  true,  3, 2.6),
+            (500216, 7399991.8, -1, 8.1, false, false, 1, 3.1),
+            (500038, 7400045.2, +1, 8.6, false, false, 1, 0.9),
+            (500138, 7400045.2, +1, 9.5, true,  true,  3, 1.8),
+            (500078, 7400048.8, -1, 8.7, false, false, 0, 2.3),
+            (500188, 7400048.8, -1, 9.1, true,  false, 1, 0.2),
         };
 
         var hazardColors = new Color[]
@@ -92,7 +94,7 @@ public partial class SaoDatumCityScene
             new(0.24f, 0.48f, 0.74f),
             new(0.78f, 0.78f, 0.80f),
             new(0.18f, 0.56f, 0.42f),
-            new(0.92f, 0.28f, 0.16f),
+            new(0.92f, 0.24f, 0.14f),
         };
 
         var trafficRoot = new Node3D { Name = "CommerceBoulevardTraffic" };
@@ -112,9 +114,9 @@ public partial class SaoDatumCityScene
             if (s.Erratic)
             {
                 carNode.AddChild(GsaMeshBuilder.Box("ErraticBeacon", new Vector3(0.35f, 0.16f, 0.35f), new Vector3(0f, 1.56f, 0f),
-                    GsaMeshBuilder.SolidMat(new Color(1.0f, 0.62f, 0.12f), emit: true, emissionEnergy: 2.0f)));
+                    GsaMeshBuilder.SolidMat(new Color(1.0f, s.Hunter ? 0.22f : 0.62f, 0.12f), emit: true, emissionEnergy: 2.2f)));
             }
-            carNode.Rotation = new Vector3(0f, (float)(heading - Math.PI * 0.5), 0f);
+            carNode.Rotation = new Vector3(0f, (float)heading, 0f);
             trafficRoot.AddChild(carNode);
             _commerceCars.Add(new CommerceStreetCar
             {
@@ -126,6 +128,7 @@ public partial class SaoDatumCityScene
                 MaxEast = 500234.0,
                 BaseSpeedMps = s.Speed,
                 IsErratic = s.Erratic,
+                TriesToHitPlayer = s.Hunter,
                 East = s.East,
                 HeadingRadians = heading,
                 PositionEnu = pos,
@@ -190,9 +193,17 @@ public partial class SaoDatumCityScene
     {
         _commerceTrafficContactGrace = Math.Max(0.0, _commerceTrafficContactGrace - dt);
         _commerceHornCooldown = Math.Max(0.0, _commerceHornCooldown - dt);
-        var calm = _calmPolicy.IsProtectionActive;
+        var calm = _calmPolicy.IsProtectionActive || _activeContract?.Calm == true;
         var span = 500234.0 - 500008.0;
         var time = _tick * (1.0 / 60.0);
+        var outsideOfficeSafeRadius =
+            TrainingContractSession.HorizontalDistance(playerPos, new Vector3d(500232.0, 7400005.0, 100.0)) > 7.5;
+
+        static double MoveTowardValue(double current, double target, double maxDelta)
+        {
+            var delta = target - current;
+            return Math.Abs(delta) <= maxDelta ? target : current + Math.CopySign(maxDelta, delta);
+        }
 
         foreach (var car in _commerceCars)
         {
@@ -204,26 +215,54 @@ public partial class SaoDatumCityScene
             }
 
             var erraticActive = car.IsErratic && !calm;
-            var speedMult = erraticActive ? 1.0 + 0.24 * Math.Sin(time * 2.1 + car.PhaseOffset) : 1.0;
+            var speedMult = erraticActive ? 1.0 + 0.28 * Math.Sin(time * 2.9 + car.PhaseOffset) : 1.0;
             if (weather.IsRaining) speedMult *= 0.85;
             var speed = car.BaseSpeedMps * speedMult;
 
-            // Slow/stop if player is directly in the car's lane path unless erratic
             var aheadDist = (playerPos.X - car.East) * car.DirectionEast;
             if (!erraticActive && aheadDist > 0.0 && aheadDist < 9.0 && Math.Abs(playerPos.Y - car.LaneNorth) < 2.2)
                 speed *= 0.25;
+
+            var wiggle = erraticActive
+                ? 1.25 * Math.Sin(time * 4.2 + car.PhaseOffset) + 0.55 * Math.Sin(time * 8.7 + car.PhaseOffset * 1.9)
+                : 0.0;
+
+            if (erraticActive && car.TriesToHitPlayer && outsideOfficeSafeRadius)
+            {
+                var latDist = playerPos.Y - car.LaneNorth;
+                if (aheadDist is >= -1.5 and <= 34.0 && Math.Abs(latDist) <= 6.2)
+                {
+                    speed *= 1.28;
+                    var desiredLunge = Math.Clamp(latDist - wiggle * 0.35, -3.6, 3.6);
+                    car.LungeOffsetNorth = MoveTowardValue(car.LungeOffsetNorth, desiredLunge, 5.2 * dt);
+                }
+                else
+                {
+                    car.LungeOffsetNorth = MoveTowardValue(car.LungeOffsetNorth, 0.0, 2.6 * dt);
+                }
+            }
+            else
+            {
+                car.LungeOffsetNorth = MoveTowardValue(car.LungeOffsetNorth, 0.0, (erraticActive ? 2.6 : 4.0) * dt);
+            }
 
             car.East += car.DirectionEast * speed * dt;
             if (car.East > car.MaxEast) car.East -= span;
             else if (car.East < car.MinEast) car.East += span;
 
-            var weave = erraticActive ? 1.15 * Math.Sin(time * 2.4 + car.PhaseOffset) : 0.0;
-            var north = car.LaneNorth + weave;
-            var yawOffset = erraticActive ? 0.14 * Math.Cos(time * 2.4 + car.PhaseOffset) * car.DirectionEast : 0.0;
-            car.HeadingRadians = (car.DirectionEast > 0 ? 0.0 : Math.PI) + yawOffset;
+            var prevNorth = car.PositionEnu.Y;
+            var rawNorth = car.LaneNorth + wiggle + car.LungeOffsetNorth;
+            var north = car.LaneNorth < 7400010.0
+                ? Math.Clamp(rawNorth, 7399984.0, 7399995.2)
+                : Math.Clamp(rawNorth, 7400042.8, 7400051.2);
+            var dEast = car.DirectionEast * Math.Max(0.5, speed) * dt;
+            var dNorth = north - prevNorth;
+            var trackHeading = Math.Atan2(dNorth, dEast);
+            var fishtail = erraticActive ? 0.07 * Math.Cos(time * 8.7 + car.PhaseOffset * 1.9) : 0.0;
+            car.HeadingRadians = trackHeading + fishtail;
             car.PositionEnu = new Vector3d(car.East, north, 100.0);
             car.Node.Position = _coordinates.ToGodot(car.PositionEnu);
-            car.Node.Rotation = new Vector3(0f, (float)(car.HeadingRadians - Math.PI * 0.5), 0f);
+            car.Node.Rotation = new Vector3(0f, (float)car.HeadingRadians, 0f);
 
             if (erraticActive && _commerceHornCooldown <= 0.0 &&
                 TrainingContractSession.HorizontalDistance(playerPos, car.PositionEnu) < 22.0)
@@ -238,7 +277,7 @@ public partial class SaoDatumCityScene
 
     private bool ResolveCommerceTrafficContact(double dt, LocomotionMode mode, Vector3d prevPos, ref Vector3d candidatePos)
     {
-        if (_commerceCars.Count == 0 || mode == LocomotionMode.OnFoot)
+        if (_commerceCars.Count == 0)
             return false;
 
         var nearSouth = candidatePos.Y >= 7399982.0 && candidatePos.Y <= 7399996.5;
@@ -276,9 +315,9 @@ public partial class SaoDatumCityScene
                 SpawnImpactSparks(candidatePos, closing);
                 _joltBlurRemainingSeconds = Math.Max(_joltBlurRemainingSeconds, 0.85);
                 _feedbackText = Text("city.traffic.contact");
-                if (mode <= LocomotionMode.Bicycle)
+                if (mode is LocomotionMode.Handcart or LocomotionMode.Bicycle)
                     _gimbalina.ApplyStartle(StartleEventKind.Pothole);
-                else if (_carSim is not null)
+                else if (_carSim is not null && mode >= LocomotionMode.Car)
                 {
                     var imp = _carSim.ApplyCollisionImpact(closing * 0.55, car.Id, _fleet.GetSkillRank(SkillTrackKind.DefensiveDriving));
                     if (imp.TriggersRackMisalignment)
@@ -538,7 +577,9 @@ public partial class SaoDatumCityScene
             var trioPos = onSouthCorridor
                 ? new Vector3d(500118.0 + Math.Sin(_tick * 0.015) * 68.0, 7399989.5, 100.0)
                 : new Vector3d(500240.0 + Math.Sin(_tick * 0.02) * 35.0, 7400236.0, 100.0);
+            var eastVel = onSouthCorridor ? Math.Cos(_tick * 0.015) : Math.Cos(_tick * 0.02);
             trio.Position = _coordinates.ToGodot(trioPos);
+            trio.Rotation = new Vector3(0f, eastVel >= 0.0 ? -MathF.PI * 0.5f : MathF.PI * 0.5f, 0f);
             if (TrainingContractSession.HorizontalDistance(pos, trioPos) < 13.0 && _trioHornCooldownSeconds <= 0.0)
             {
                 _trioHornCooldownSeconds = 3.5;

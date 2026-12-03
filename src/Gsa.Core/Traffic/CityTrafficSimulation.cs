@@ -32,6 +32,7 @@ public sealed partial class TrafficBenchSimulator
                 agent.Speed = Math.Min(agent.Speed, lane.SpeedLimitMetresPerSecond * agent.NominalSpeedScale * conditions.CruiseSpeedMultiplier);
                 agent.ErraticAgeSeconds = null;
                 agent.IgnoreSignalThisApproach = null;
+                agent.AggressiveLungeOffsetMetres = 0.0;
             }
             agent.CitySpawnClassified = true;
             return;
@@ -59,6 +60,17 @@ public sealed partial class TrafficBenchSimulator
         var age = agent.ErraticAgeSeconds!.Value - ErraticWarningSeconds;
         var speedDelta = .30 * Math.Sin(age * 2 * Math.PI / agent.ErraticPeriodSeconds);
         return ErraticDriverSimulator.EvaluateDriverStep(agent.Id, age, agent.ErraticPeriodSeconds, speedDelta);
+    }
+
+    public static bool IsAggressiveErraticAgent(string id)
+    {
+        var hash = 2166136261u;
+        foreach (var ch in id)
+        {
+            hash ^= ch;
+            hash *= 16777619u;
+        }
+        return hash % 3 == 0;
     }
 
     private static bool IsOutsideCityCamera(Vector3d position, Vector3d? camera, Vector3d? forward)

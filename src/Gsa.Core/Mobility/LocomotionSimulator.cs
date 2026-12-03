@@ -250,7 +250,8 @@ public sealed class LocomotionSimulator
         double slopeGrade = 0.0,
         double surfaceGrip = 1.0,
         IReadOnlyList<ObstacleBoxEnu>? obstacles = null,
-        Func<Vector3d, double>? groundElevationAt = null)
+        Func<Vector3d, double>? groundElevationAt = null,
+        double speedMultiplier = 1.0)
     {
         if (!double.IsFinite(dtSeconds) || dtSeconds <= 0)
             throw new ArgumentOutOfRangeException(nameof(dtSeconds), "Time step must be finite and positive.");
@@ -258,6 +259,8 @@ public sealed class LocomotionSimulator
             throw new ArgumentOutOfRangeException(nameof(slopeGrade), "Slope grade must be finite and within [-0.5, 0.5].");
         if (!double.IsFinite(surfaceGrip) || surfaceGrip <= 0 || surfaceGrip > 1.0)
             throw new ArgumentOutOfRangeException(nameof(surfaceGrip), "Surface grip must be within (0, 1].");
+        if (!double.IsFinite(speedMultiplier) || speedMultiplier <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(speedMultiplier), "Speed multiplier must be positive and finite.");
 
         var profile = CurrentProfile;
         var gripFactor = Math.Clamp(surfaceGrip, 0.25, 1.0);
@@ -268,23 +271,23 @@ public sealed class LocomotionSimulator
 
         var slopeAngle = Math.Atan(slopeGrade);
         var slopeAccel = -9.80665 * Math.Sin(slopeAngle) * 0.15;
-        var maxForward = profile.MaxSpeedMetresPerSecond * (slopeGrade > 0 ? Math.Max(0.65, 1.0 - 0.6 * slopeGrade) : 1.0);
-        var maxReverse = 0.5 * profile.MaxSpeedMetresPerSecond;
+        var maxForward = profile.MaxSpeedMetresPerSecond * speedMultiplier * (slopeGrade > 0 ? Math.Max(0.65, 1.0 - 0.6 * slopeGrade) : 1.0);
+        var maxReverse = 0.5 * profile.MaxSpeedMetresPerSecond * speedMultiplier;
 
         var targetSpeed = ForwardSpeedMetresPerSecond;
         if (input.Brake > 0)
         {
-            var brakeStep = profile.DecelerationMetresPerSecondSquared * gripFactor * input.Brake * dtSeconds;
+            var brakeStep = profile.DecelerationMetresPerSecondSquared * speedMultiplier * gripFactor * input.Brake * dtSeconds;
             targetSpeed = MoveToward(targetSpeed, 0.0, brakeStep);
         }
         else if (Math.Abs(input.Throttle) > 1e-6)
         {
-            var accel = profile.AccelerationMetresPerSecondSquared * gripFactor * input.Throttle + slopeAccel;
+            var accel = profile.AccelerationMetresPerSecondSquared * speedMultiplier * gripFactor * input.Throttle + slopeAccel;
             targetSpeed = Math.Clamp(targetSpeed + accel * dtSeconds, -maxReverse, maxForward);
         }
         else
         {
-            var coastDrag = profile.DecelerationMetresPerSecondSquared * 0.45 * dtSeconds;
+            var coastDrag = profile.DecelerationMetresPerSecondSquared * speedMultiplier * 0.45 * dtSeconds;
             targetSpeed = MoveToward(targetSpeed, 0.0, coastDrag);
         }
 
