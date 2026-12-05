@@ -68,8 +68,13 @@ func run() -> void:
 	Input.action_release("gsa_steer_right")
 	var grade: String = result.find_child("Grade", true, false).text
 	var time: String = result.find_child("FinishTime", true, false).text
-	if not result.visible or grade not in [tr("park.gold"), tr("park.silver"), tr("park.bronze")] or gate != 4:
-		return fail("ride ended at gate %d, position %s, result %s" % [gate, rider.position, grade])
+	if not result.visible:
+		var split: String = hud.find_child("Split", true, false).text
+		var stability: String = hud.find_child("Stability", true, false).text
+		return fail("retry timed out at %s: %s; %s" % [rider.position, split, stability])
+	if grade not in [tr("park.gold"), tr("park.silver"), tr("park.bronze")] or gate != 4:
+		var details: String = result.find_child("Details", true, false).text
+		return fail("retry ended targeting gate %d at %s: %s; %s; time %s" % [gate, rider.position, grade, details, time])
 
 	await capture("finish")
 	result.find_child("Menu", true, false).pressed.emit()

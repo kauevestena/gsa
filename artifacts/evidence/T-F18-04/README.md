@@ -2,6 +2,8 @@
 
 A prova tem 200 m entre os arcos e três portões intermediários. A largada e a chegada usam o instante em que a bicicleta ou o carrinho cruza a linha. O cronômetro exclui a aproximação. A cada passo de física, a prova registra se a inclinação longitudinal e a lateral da cabeça ficam dentro de ±5°. Para receber medalha, pelo menos 95% das amostras precisam atender aos dois limites.
 
+No modo rápido, o percurso funciona como pista fechada: o tráfego ambiente não pode bloquear a chegada. O desafio durante a campanha continua sujeito ao tráfego da cidade.
+
 ## Capturas do jogo
 
 | Tela inicial no commit `bc83b0c` | Tela inicial com o desafio |

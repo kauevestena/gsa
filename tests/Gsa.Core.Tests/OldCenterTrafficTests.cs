@@ -9,6 +9,25 @@ namespace Gsa.Core.Tests;
 public sealed class OldCenterTrafficTests(ITestOutputHelper output)
 {
     [Fact]
+    public void ClosedCourseKeepsTheTrafficGraphAndSignalClockWithoutSpawningAgents()
+    {
+        var graph = OldCenterTrafficNetwork.Create();
+        var simulator = new TrafficBenchSimulator(graph, enableAmbientTraffic: false);
+        var player = new Vector3d(500480, 7400348.6, 100);
+        var city = new CityTrafficConditions(player, true, true, false);
+        var agents = new List<TrafficVisualAgent>();
+
+        for (var i = 0; i < 25 * 60; i++)
+            simulator.Advance(TrafficBenchSimulator.FixedDtSeconds, player, Vector3d.UnitX, city);
+
+        simulator.CopyVisualAgentsTo(agents);
+        Assert.Empty(agents);
+        Assert.Same(graph, simulator.Graph);
+        Assert.Equal(25 * 60, simulator.Tick);
+        Assert.Null(simulator.FindVehicleContact(player, player + Vector3d.UnitX, 0.45, TrafficBenchSimulator.FixedDtSeconds));
+    }
+
+    [Fact]
     public void FiveMinutesWithFiftyCarsKeepsTheOfficeClearAndTrafficMoving()
     {
         var simulator = new TrafficBenchSimulator(OldCenterTrafficNetwork.Create());

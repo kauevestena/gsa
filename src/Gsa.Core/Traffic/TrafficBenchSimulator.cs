@@ -82,6 +82,7 @@ public sealed partial class TrafficBenchSimulator
     private readonly List<string> _viableSegmentScratch = [];
     private readonly Dictionary<string, List<AgentState>> _vehiclesByLane = new(StringComparer.Ordinal);
     private readonly bool _respawnAfterDeadlockRemoval;
+    private readonly bool _enableAmbientTraffic;
     private long _nextSpawnSerial;
 
     public long Tick { get; private set; }
@@ -93,12 +94,15 @@ public sealed partial class TrafficBenchSimulator
     public TrafficBenchSimulator(
         RoadNetworkGraph? graph = null,
         ulong seed = 20261114UL,
-        bool respawnAfterDeadlockRemoval = true)
+        bool respawnAfterDeadlockRemoval = true,
+        bool enableAmbientTraffic = true)
     {
         _graph = graph ?? RoadNetworkGraph.CreateTutorialBlockGraph();
         _rng = new GaussianRandom(seed);
         _respawnAfterDeadlockRemoval = respawnAfterDeadlockRemoval;
         _hazardRng = new GaussianRandom(seed ^ 0xBD384227UL);
+        _enableAmbientTraffic = enableAmbientTraffic;
+        if (!enableAmbientTraffic) return;
         IndexWesternSpawnSlots();
         SeedInitialAgents();
         foreach (var agent in _agents)
@@ -209,6 +213,7 @@ public sealed partial class TrafficBenchSimulator
             throw new ArgumentOutOfRangeException(nameof(dtSeconds));
 
         Tick++;
+        if (!_enableAmbientTraffic) return; // Keep the signal clock, with no agents or respawns.
         _blitzRemovalScratch.Clear();
         if (city is { } area)
             ActivateWesternTraffic(dtSeconds, area.PlayerPositionEnu, cameraPositionEnu, cameraForwardEnu);
