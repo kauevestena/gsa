@@ -563,7 +563,11 @@ public partial class SaoDatumCityScene : Node3D
 
         _audio = new GsaProceduralAudio(this);
         if (_quickMarketJob) return;
-        _traffic = new TrafficBenchAdapter(_coordinates, new TrafficBenchSimulator(OldCenterTrafficNetwork.Create(westernNeighborhoods: !_quickParkRun)));
+        // Quick Play is a closed timed course. The final leg crosses an active
+        // avenue; a queued car must not hold the finish hostage. Career keeps traffic.
+        var trafficGraph = OldCenterTrafficNetwork.Create(westernNeighborhoods: !_quickParkRun);
+        _traffic = new TrafficBenchAdapter(_coordinates,
+            new TrafficBenchSimulator(trafficGraph, enableAmbientTraffic: !_quickParkRun));
         _traffic.AttachBenchMeshes(_benchRoot, warnForErraticDrivers: true);
         _cityVisuals.AddOldCenterTrafficSignals(_benchRoot, _coordinates, _traffic.Simulator.Graph);
         var venue = new Label3D { Name = "OldCenterMusicBar", Text = Text("city.traffic.music_bar"),
