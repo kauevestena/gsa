@@ -1,3 +1,4 @@
+using Gsa.Core.Audio;
 using Gsa.Core.Mobility;
 using Godot;
 
@@ -35,6 +36,7 @@ public sealed class GsaProceduralAudio : IDisposable
         [110.00f, 130.81f, 146.83f, 98.00f],  // Rádio Multicaminho: driving nightwave MSX synth
         [146.83f, 164.81f, 196.00f, 174.61f], // Onda Portadora: late-night lounge Rhodes groove
     ];
+    private readonly RadioPlaybackMix _radioMix = new(SampleRate);
     private float _radioPhaseA;
     private float _radioPhaseB;
     private float _radioBeatTime;
@@ -109,7 +111,6 @@ public sealed class GsaProceduralAudio : IDisposable
     public int CycleRadioStation()
     {
         RadioStation = (RadioStation + 1) % 4;
-        _radioBeatTime = 0f;
         _subtitleTimer = 0f;
         CurrentRadioSubtitleKey = RadioStation == 0
             ? ""
@@ -361,10 +362,12 @@ public sealed class GsaProceduralAudio : IDisposable
         if (remaining <= 0)
             return;
 
-        var radioActive = RadioStation > 0 && MusicVolume > 0.01f;
         var rainActive = isRaining && SfxVolume > 0.01f;
-        if (!radioActive && !rainActive)
+        var canStaySilent = _radioMix.Gain == 0f && (RadioStation == 0 || MusicVolume <= 0f);
+        if (canStaySilent && !rainActive)
         {
+            if (_radioMix.Advance(RadioStation, MusicVolume))
+                _radioBeatTime = 0f;
             while (remaining > 0)
             {
                 var chunk = Math.Min(remaining, SilentBuffer.Length);
@@ -375,8 +378,6 @@ public sealed class GsaProceduralAudio : IDisposable
         }
 
         const float dt = 1f / SampleRate;
-        var chordBass = StationChordBass[Math.Clamp(RadioStation, 0, StationChordBass.Length - 1)];
-        var bpmSteps = RadioStation == 2 ? 3.2f : 2.2f;
 
         while (remaining > 0)
         {
@@ -384,8 +385,12 @@ public sealed class GsaProceduralAudio : IDisposable
             for (var i = 0; i < chunk; i++)
             {
                 var sample = 0f;
-                if (radioActive)
+                if (_radioMix.Advance(RadioStation, MusicVolume))
+                    _radioBeatTime = 0f;
+                if (_radioMix.Station > 0 && _radioMix.Gain > 0f)
                 {
+                    var chordBass = StationChordBass[_radioMix.Station];
+                    var bpmSteps = _radioMix.Station == 2 ? 3.2f : 2.2f;
                     _radioBeatTime += dt;
                     var step = (int)(_radioBeatTime * bpmSteps) % 4;
                     var eighth = (int)(_radioBeatTime * bpmSteps * 2.0f) % 8;
@@ -401,8 +406,8 @@ public sealed class GsaProceduralAudio : IDisposable
                     var hat = (((_radioBeatTime * bpmSteps * 2f) % 1f) < 0.03f) ? (float)(_rng.NextDouble() * 2.0 - 1.0) * 0.14f : 0f;
                     var env = MathF.Exp(-beatFrac * 3.0f);
                     var bass = MathF.Sin(_radioPhaseA * MathF.Tau) * 0.42f;
-                    var lead = (RadioStation == 2 ? (_radioPhaseB * 2f - 1f) : MathF.Sin(_radioPhaseB * MathF.Tau)) * 0.24f * env;
-                    sample += (bass + lead + kick + hat) * 0.34f * MusicVolume;
+                    var lead = (_radioMix.Station == 2 ? (_radioPhaseB * 2f - 1f) : MathF.Sin(_radioPhaseB * MathF.Tau)) * 0.24f * env;
+                    sample += (bass + lead + kick + hat) * 0.34f * _radioMix.Gain;
                 }
                 if (rainActive)
                 {
