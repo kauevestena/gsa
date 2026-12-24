@@ -384,7 +384,7 @@ public sealed class GsaProceduralAudio : IDisposable
             var chunk = Math.Min(remaining, _radioBuffer.Length);
             for (var i = 0; i < chunk; i++)
             {
-                var sample = 0f;
+                float bass = 0f, lead = 0f, kick = 0f, hat = 0f, rain = 0f;
                 if (_radioMix.Advance(RadioStation, MusicVolume))
                     _radioBeatTime = 0f;
                 if (_radioMix.Station > 0 && _radioMix.Gain > 0f)
@@ -402,19 +402,18 @@ public sealed class GsaProceduralAudio : IDisposable
                     _radioPhaseA = (_radioPhaseA + bassFreq * dt) % 1f;
                     _radioPhaseB = (_radioPhaseB + melFreq * dt) % 1f;
 
-                    var kick = (beatFrac < 0.09f) ? MathF.Sin(beatFrac * 90f) * (1f - beatFrac / 0.09f) * 0.35f : 0f;
-                    var hat = (((_radioBeatTime * bpmSteps * 2f) % 1f) < 0.03f) ? (float)(_rng.NextDouble() * 2.0 - 1.0) * 0.14f : 0f;
+                    kick = (beatFrac < 0.09f) ? MathF.Sin(beatFrac * 90f) * (1f - beatFrac / 0.09f) * 0.35f : 0f;
+                    hat = (((_radioBeatTime * bpmSteps * 2f) % 1f) < 0.03f) ? (float)(_rng.NextDouble() * 2.0 - 1.0) * 0.14f : 0f;
                     var env = MathF.Exp(-beatFrac * 3.0f);
-                    var bass = MathF.Sin(_radioPhaseA * MathF.Tau) * 0.42f;
-                    var lead = (_radioMix.Station == 2 ? (_radioPhaseB * 2f - 1f) : MathF.Sin(_radioPhaseB * MathF.Tau)) * 0.24f * env;
-                    sample += (bass + lead + kick + hat) * 0.34f * _radioMix.Gain;
+                    bass = MathF.Sin(_radioPhaseA * MathF.Tau) * 0.42f;
+                    lead = (_radioMix.Station == 2 ? (_radioPhaseB * 2f - 1f) : MathF.Sin(_radioPhaseB * MathF.Tau)) * 0.24f * env;
                 }
                 if (rainActive)
                 {
-                    sample += (float)(_rng.NextDouble() * 2.0 - 1.0) * 0.035f * SfxVolume;
+                    rain = (float)(_rng.NextDouble() * 2.0 - 1.0) * 0.035f * SfxVolume;
                 }
-                sample = Math.Clamp(sample, -0.95f, 0.95f);
-                _radioBuffer[i] = new Vector2(sample, sample);
+                var mix = RadioStereoMix.Apply(bass, lead, kick, hat, _radioMix.Gain, rain);
+                _radioBuffer[i] = new Vector2(mix.Left, mix.Right);
             }
             _radioPlayback.PushBuffer(_radioBuffer.AsSpan(0, chunk));
             remaining -= chunk;
