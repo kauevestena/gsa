@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Gsa.Core.Mobility;
 using Gsa.Engine.Diagnostics;
+using Gsa.Engine.Audio;
 using Gsa.Engine.Localization;
 using Gsa.Engine.Visuals;
 using Gsa.Engine.World;
@@ -57,6 +58,7 @@ public partial class Bootstrap : Control
             try
             {
                 LocalizationSmokeChecks.Run(_localization);
+                GsaRecordedRadio.VerifyPackagedResources(this);
             }
             catch (Exception exception)
             {

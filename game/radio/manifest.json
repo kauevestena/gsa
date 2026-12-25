@@ -1,0 +1,35 @@
+[
+  {
+    "track_id": "geo_sunline",
+    "station_key": "radio.station.geodesia",
+    "title": "Sunline Traverse",
+    "creator": "GSA original procedural soundtrack (AI-assisted composition)",
+    "rights_basis": "Original music created for the GSA soundtrack at the project owner’s request; no third-party recordings, melodies or samples used.",
+    "provenance": "scripts/compose_radio.py deterministic synthesis; seed 12073; 44.1 kHz stereo Ogg Vorbis, mastered to approximately -18 LUFS",
+    "sha256": "671ce99327b0742a46d39f4e8b90df5d1eee263219d524d74aec1b97b50bb01e",
+    "duration_s": 71.111111,
+    "relative_path": "radio/geodesia.ogg"
+  },
+  {
+    "track_id": "multi_echo_grid",
+    "station_key": "radio.station.multicaminho",
+    "title": "Echo Grid",
+    "creator": "GSA original procedural soundtrack (AI-assisted composition)",
+    "rights_basis": "Original music created for the GSA soundtrack at the project owner’s request; no third-party recordings, melodies or samples used.",
+    "provenance": "scripts/compose_radio.py deterministic synthesis; seed 43327; 44.1 kHz stereo Ogg Vorbis, mastered to approximately -18 LUFS",
+    "sha256": "9aa954c894c7abee910e4c54922af13f03039dab6bd52b974708a822a31fc8c1",
+    "duration_s": 62.950816,
+    "relative_path": "radio/multicaminho.ogg"
+  },
+  {
+    "track_id": "onda_blue_meridian",
+    "station_key": "radio.station.onda",
+    "title": "Blue Meridian",
+    "creator": "GSA original procedural soundtrack (AI-assisted composition)",
+    "rights_basis": "Original music created for the GSA soundtrack at the project owner’s request; no third-party recordings, melodies or samples used.",
+    "provenance": "scripts/compose_radio.py deterministic synthesis; seed 98119; 44.1 kHz stereo Ogg Vorbis, mastered to approximately -18 LUFS",
+    "sha256": "06480d4b6052f3f3202ee695c023531380837a4c48e951ba3b2ce26595498b0f",
+    "duration_s": 89.302313,
+    "relative_path": "radio/onda.ogg"
+  }
+]

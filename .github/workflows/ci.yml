@@ -48,6 +48,9 @@ jobs:
           architecture: x64
           allow-prereleases: false
 
+      - name: Verify original radio recording provenance
+        run: python scripts/check_radio_pack.py
+
       - name: Install verified toolchain
         run: python scripts/install_toolchain.py
 
