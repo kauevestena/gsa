@@ -17,6 +17,7 @@ public sealed class GsaRecordedRadio : IDisposable
     private readonly RadioPlaybackMix _mix = new(1000f);
     private double _fractionalTicks;
     private bool _disposed;
+    private AudioStreamOggVorbis? _track;
     private readonly bool _allowOverride;
 
     public GsaRecordedRadio(Node parent, bool allowOverride = true)
@@ -37,13 +38,15 @@ public sealed class GsaRecordedRadio : IDisposable
         {
             if (!_mix.Advance(requestedStation, volume)) continue;
             _player.VolumeDb = -80;
-            _player.Stop();
-            _player.Stream = null;
+            ClearTrack();
             if (_mix.Station != 0)
-                _player.Stream = SelectTrack(_mix.Station);
+            {
+                _track = SelectTrack(_mix.Station);
+                _player.Stream = _track;
+            }
         }
 
-        if (_mix.Gain <= 0 || _mix.Station == 0 || _player.Stream is null)
+        if (_mix.Gain <= 0 || _mix.Station == 0 || _track is null)
         {
             _player.Stop();
             return;
@@ -60,7 +63,12 @@ public sealed class GsaRecordedRadio : IDisposable
         // A malformed existing override remains silent; do not silently
         // substitute another recording for something the listener selected.
         var track = _allowOverride && Godot.FileAccess.FileExists(local) ? LoadLocal(local) : LoadPackaged(station);
-        if (track is null || track.GetLength() <= 0) return null;
+        if (track is null) return null;
+        if (track.GetLength() <= 0)
+        {
+            track.Dispose();
+            return null;
+        }
         track.Loop = true;
         return track;
     }
@@ -80,7 +88,17 @@ public sealed class GsaRecordedRadio : IDisposable
         if (station <= 0 || station >= Files.Length) return null;
         var path = PackagedDirectory + Files[station];
         if (!ResourceLoader.Exists(path, "AudioStreamOggVorbis")) return null;
-        return GD.Load<AudioStreamOggVorbis>(path)?.Duplicate() as AudioStreamOggVorbis;
+        // Each selection owns its imported stream. Do not retain cached
+        // Godot resources or a second unmanaged duplicate at shutdown.
+        return ResourceLoader.Load(path, "AudioStreamOggVorbis", ResourceLoader.CacheMode.Ignore) as AudioStreamOggVorbis;
+    }
+
+    private void ClearTrack()
+    {
+        _player.Stop();
+        _player.Stream = null;
+        _track?.Dispose();
+        _track = null;
     }
 
     // Headless smoke probes exact imported resources, not native listening.
@@ -90,7 +108,7 @@ public sealed class GsaRecordedRadio : IDisposable
         double[] expected = [71.111111, 62.950816, 89.302313];
         for (var i = 1; i < Files.Length; ++i)
         {
-            var track = LoadPackaged(i);
+            using var track = LoadPackaged(i);
             if (track is null || Math.Abs(track.GetLength() - expected[i - 1]) > .05)
                 throw new InvalidOperationException($"Packaged radio recording {i} missing or wrong duration.");
         }
@@ -104,7 +122,7 @@ public sealed class GsaRecordedRadio : IDisposable
         {
             radio.Step(.2, i, .45f);
             if (radio._mix.Station != i || Math.Abs(radio._mix.Gain - .45f) > .0001
-                || radio._player.Stream is not AudioStreamOggVorbis active || !active.Loop
+                || radio._track is not AudioStreamOggVorbis active || !active.Loop
                 || Math.Abs(active.GetLength() - expected[i - 1]) > .05)
                 throw new InvalidOperationException($"Recorded radio station {i} did not select its stream.");
         }
@@ -122,8 +140,7 @@ public sealed class GsaRecordedRadio : IDisposable
         if (_disposed) return;
         _disposed = true;
         if (!GodotObject.IsInstanceValid(_player)) return;
-        _player.Stop();
-        _player.Stream = null;
+        ClearTrack();
         _player.QueueFree();
     }
 }
