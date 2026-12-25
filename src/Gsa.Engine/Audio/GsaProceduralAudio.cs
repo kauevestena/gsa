@@ -22,6 +22,7 @@ public sealed class GsaProceduralAudio : IDisposable
 
     private readonly AudioStreamPlayer? _sfxPlayer;
     private readonly AudioStreamPlayer? _radioPlayer;
+    private readonly GsaRecordedRadio? _recordedRadio;
     private readonly AudioStreamGeneratorPlayback? _sfxPlayback;
     private readonly AudioStreamGeneratorPlayback? _radioPlayback;
     private readonly List<SynthVoice> _voices = [];
@@ -77,12 +78,15 @@ public sealed class GsaProceduralAudio : IDisposable
 
         (_sfxPlayer, _sfxPlayback) = CreateGeneratorPlayer(parent, "SfxSynthPlayer");
         (_radioPlayer, _radioPlayback) = CreateGeneratorPlayer(parent, "RadioSynthPlayer");
+        if (Godot.FileAccess.FileExists(GsaRecordedRadio.ManifestPath))
+            _recordedRadio = new GsaRecordedRadio(parent);
     }
 
     public void Dispose()
     {
         _sfxPlayer?.Stop();
         _radioPlayer?.Stop();
+        _recordedRadio?.Dispose();
         _sfxPlayback?.Dispose();
         _radioPlayback?.Dispose();
     }
@@ -253,6 +257,7 @@ public sealed class GsaProceduralAudio : IDisposable
         }
 
         PumpSfxBuffer();
+        _recordedRadio?.Step(dt, RadioStation, MusicVolume);
         PumpRadioBuffer(isRaining);
     }
 
@@ -363,10 +368,13 @@ public sealed class GsaProceduralAudio : IDisposable
             return;
 
         var rainActive = isRaining && SfxVolume > 0.01f;
-        var canStaySilent = _radioMix.Gain == 0f && (RadioStation == 0 || MusicVolume <= 0f);
+        // Keep generator rain independent; only the existing procedural music is
+        // bypassed when the original recording pack is installed.
+        var requestedStation = _recordedRadio is null ? RadioStation : 0;
+        var canStaySilent = _radioMix.Gain == 0f && (requestedStation == 0 || MusicVolume <= 0f);
         if (canStaySilent && !rainActive)
         {
-            if (_radioMix.Advance(RadioStation, MusicVolume))
+            if (_radioMix.Advance(requestedStation, MusicVolume))
                 _radioBeatTime = 0f;
             while (remaining > 0)
             {
@@ -385,7 +393,7 @@ public sealed class GsaProceduralAudio : IDisposable
             for (var i = 0; i < chunk; i++)
             {
                 float bass = 0f, lead = 0f, kick = 0f, hat = 0f, rain = 0f;
-                if (_radioMix.Advance(RadioStation, MusicVolume))
+                if (_radioMix.Advance(requestedStation, MusicVolume))
                     _radioBeatTime = 0f;
                 if (_radioMix.Station > 0 && _radioMix.Gain > 0f)
                 {

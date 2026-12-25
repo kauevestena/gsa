@@ -70,3 +70,7 @@ O recorde é local e separado por plataforma. A prova também pode ser encontrad
 Escolha **Jogo rápido: Serviço no Mercado** na tela inicial. Aceite o pedido da feirante com **E** e fotografe três fachadas do Mercado Municipal com **C**. Cada uma exige dois ângulos; o anel verde sugere a próxima posição e o aviso explica o motivo de uma foto rejeitada. O caminhão de entregas sai sozinho. Volte à feirante e pressione **E** para concluir. Use **R** para reiniciar ou ative **Cidade Calma** antes de aceitar para jogar sem cronômetro.
 
 A pontuação usa o ângulo entre visadas e a linha de visão da cena. É uma atividade rápida, sem reconstrução de imagens, e não altera o dinheiro nem os saves da carreira.
+
+### Original radio music
+
+The three original stations retain their localized identities. This first package includes Sunline Traverse (Geodésia FM), Echo Grid (Rádio Multicaminho), and Blue Meridian (Onda Portadora), original instrumental procedural compositions mastered at approximately −18 LUFS. The radio starts off; existing volume and controls remain separate from effects. A local authorized Ogg Vorbis file with the station filename in `user://radio/` takes precedence; malformed overrides are silent. Builds without the bundled manifest keep the original procedural music; rain and other effects are unchanged. The original on-device synthesis source is `scripts/compose_radio.py`, with exact released recordings and provenance in `game/radio/manifest.json`. This is not completion of the full F17 programming or bilingual voice target.

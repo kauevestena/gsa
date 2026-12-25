@@ -228,7 +228,7 @@ def main() -> int:
         run_market_job("market-job", [godot, "--path", "game"], env)
         smoke = run("editor-smoke", [godot, "--headless", "--path", "game", "--", "--smoke-test"],
                     marker="GSA_BOOTSTRAP_SMOKE_OK")
-        for marker in ("GSA_BRIDGE_SMOKE_OK", "GSA_LOCALIZATION_SMOKE_OK"):
+        for marker in ("GSA_BRIDGE_SMOKE_OK", "GSA_LOCALIZATION_SMOKE_OK", "GSA_ORIGINAL_PACKAGED_RADIO_ASSETS_PASS 3", "GSA_ORIGINAL_PACKAGED_RADIO_PLAYBACK_PASS 3"):
             if marker not in smoke:
                 raise RuntimeError(f"Missing integration marker: {marker}")
         world_smoke = run("world-smoke", [godot, "--headless", "--path", "game",
@@ -308,7 +308,7 @@ def main() -> int:
                 run_market_job(f"export-market-job-{target}", prefix + [executable], clean)
                 output = run(f"export-smoke-{target}", prefix + [executable, "--headless", "--", "--smoke-test"],
                              marker="GSA_BOOTSTRAP_SMOKE_OK", runtime_env=clean)
-                if any(marker not in output for marker in ("GSA_BRIDGE_SMOKE_OK", "GSA_LOCALIZATION_SMOKE_OK")):
+                if any(marker not in output for marker in ("GSA_BRIDGE_SMOKE_OK", "GSA_LOCALIZATION_SMOKE_OK", "GSA_ORIGINAL_PACKAGED_RADIO_ASSETS_PASS 3", "GSA_ORIGINAL_PACKAGED_RADIO_PLAYBACK_PASS 3")):
                     raise RuntimeError(f"{target}: exported bridge/localization smoke did not complete")
                 report["native_smoke"][target] = "passed_headless"
                 world_output = run(f"export-world-smoke-{target}",
