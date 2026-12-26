@@ -366,6 +366,14 @@ public sealed class PointCloudOctreeAndChunkStore
         ArgumentNullException.ThrowIfNull(samples);
         var list = samples.ToArray();
 
+        // A chunk must fit the configured resident budget on its own. Reject
+        // before changing the published revision, backing chunks or LRU state.
+        // Divide before multiplying so an extreme custom sample weight cannot
+        // overflow and accidentally pass the preflight.
+        var largestChunk = Math.Min(list.Length, MaxSamplesPerChunk);
+        if (largestChunk > _ramBudgetBytes / _perSampleCacheWeightBytes)
+            throw new InvalidOperationException("Single chunk size exceeds configured LRU RAM budget.");
+
         InvalidateDerivedIndices();
         _chunkMeta.Clear();
         _backingSerializedChunks.Clear();

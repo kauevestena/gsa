@@ -498,4 +498,49 @@ public sealed class M5KombiDmiKalmanPpkAndLidarOctreeTests
         var cappedVisual = defaultPaged.QueryVisualLod(500_000);
         Assert.True(cappedVisual.Count <= 250_000);
     }
+    [Fact]
+    public void OversizedChunkRejectionKeepsVerifiedRevisionAndScientificQuery()
+    {
+        var first = new GeoreferencedLidarSample(1, 0.0,
+            new Vector3d(500_000.000001, 7_400_000.000002, 12.3), 0.8f, 1, false);
+        var second = first with { SampleId = 2, MapPositionEnu = new Vector3d(500_000.000003, 7_400_000.000004, 12.4) };
+        var store = new PointCloudOctreeAndChunkStore(ramBudgetBytes: 48);
+        Assert.Equal(1, store.IngestRevision(new[] { first }));
+        var priorMetrics = store.GetMetrics();
+        var priorChunk = Assert.Single(store.ChunkMetadata.Values);
+        var min = new Vector3d(499_999, 7_399_999, 0);
+        var max = new Vector3d(500_001, 7_400_001, 100);
+
+        Assert.Throws<InvalidOperationException>(() => store.IngestRevision(new[] { first, second }));
+
+        Assert.True(store.DerivedIndicesValid);
+        Assert.Equal(1, store.RevisionNumber);
+        Assert.Equal(priorMetrics, store.GetMetrics());
+        Assert.Equal(priorChunk, Assert.Single(store.ChunkMetadata.Values));
+        Assert.True(store.IsChunkResidentInRam(priorChunk.ChunkId));
+        Assert.Equal(first, Assert.Single(store.QueryScientificSamples(min, max)));
+        Assert.Equal(first, Assert.Single(store.QueryVisualLod()));
+
+        // A subsequent valid ingest is still allowed and advances only once.
+        Assert.Equal(2, store.IngestRevision(new[] { second }));
+        Assert.Equal(second, Assert.Single(store.QueryScientificSamples(min, max)));
+    }
+
+    [Fact]
+    public void OversizedCustomCacheWeightCannotOverflowBudgetPreflight()
+    {
+        var store = new PointCloudOctreeAndChunkStore(ramBudgetBytes: 48,
+            perSampleCacheWeightBytes: long.MaxValue);
+        var first = new GeoreferencedLidarSample(1, 0.0, Vector3d.Zero, 0.8f, 1, false);
+        Assert.Throws<InvalidOperationException>(() => store.IngestRevision(new[] { first, first }));
+        Assert.Equal(0, store.RevisionNumber);
+        Assert.Empty(store.ChunkMetadata);
+        Assert.Equal(0L, store.CurrentResidentRamBytes);
+
+        // An empty revision requires no chunk and remains valid.
+        Assert.Equal(1, store.IngestRevision(Array.Empty<GeoreferencedLidarSample>()));
+        Assert.True(store.DerivedIndicesValid);
+        Assert.Empty(store.QueryScientificSamples(Vector3d.Zero, Vector3d.Zero));
+    }
+
 }
